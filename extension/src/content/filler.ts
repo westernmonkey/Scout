@@ -88,6 +88,12 @@ function valueAliases(value: string): string[] {
   if (v === "21-29" || v === "21 29") {
     aliases.push("21-29", "21 - 29", "21 to 29", "20-29", "18-29");
   }
+  if (v === "united states" || v.includes("united states")) {
+    aliases.push("united states", "united states of america", "usa", "us", "u.s.", "u.s.a.");
+  }
+  if (v === "18-20" || v === "18 20") {
+    aliases.push("18-20", "18 - 20", "18 to 20", "18-24", "under 21");
+  }
   return [...new Set(aliases)];
 }
 
@@ -98,10 +104,20 @@ function optionScore(optionText: string, value: string): number {
   let best = 0;
   for (const want of aliases) {
     if (!want) continue;
-    if (text === want) best = Math.max(best, 1);
-    else if (text.startsWith(want) || want.startsWith(text)) best = Math.max(best, 0.95);
-    else if (text.includes(want) || want.includes(text)) best = Math.max(best, 0.9);
-    else best = Math.max(best, tokenOverlap(text, want) * 0.85);
+    if (text === want) {
+      best = Math.max(best, 1);
+    } else if (text.startsWith(want + " ") || text === want || want.startsWith(text + " ") || want === text) {
+      best = Math.max(best, 0.98);
+    } else if (text.startsWith(want) && text.length < want.length + 15) {
+      best = Math.max(best, 0.95);
+    } else if (want.startsWith(text) && want.length < text.length + 15) {
+      best = Math.max(best, 0.95);
+    } else if (text.includes(want) || want.includes(text)) {
+      const lenRatio = Math.min(text.length, want.length) / Math.max(text.length, want.length);
+      best = Math.max(best, 0.85 * lenRatio);
+    } else {
+      best = Math.max(best, tokenOverlap(text, want) * 0.7);
+    }
   }
   return best;
 }
