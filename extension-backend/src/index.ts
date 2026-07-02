@@ -4,7 +4,7 @@ import multer from "multer";
 import { getCachedAnswer, setCachedAnswer } from "./cache.js";
 import { suggestAnswer } from "./llm-proxy.js";
 import { parseResumeBuffer } from "./resume-parser.js";
-import { analyzeScreenshot, analyzeTextDescription } from "./vision-learn.js";
+import { analyzeScreenshot, analyzeTextDescription, getRemainingRequests } from "./vision-learn.js";
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
@@ -79,6 +79,10 @@ app.post("/learn-text", async (req, res) => {
   } catch (e) {
     res.status(500).json({ error: String(e) });
   }
+});
+
+app.get("/learn-quota", (_req, res) => {
+  res.json({ remaining: getRemainingRequests(), limit: 50 });
 });
 
 app.listen(PORT, () => {

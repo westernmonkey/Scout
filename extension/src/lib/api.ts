@@ -83,3 +83,9 @@ export async function learnFromText(description: string, profileSummary: string)
   }
   return res.json();
 }
+
+export async function getLearnQuota(): Promise<{ remaining: number; limit: number }> {
+  const res = await fetch(`${backendUrl()}/learn-quota`);
+  if (!res.ok) return { remaining: 50, limit: 50 };
+  return res.json();
+}

@@ -7,11 +7,6 @@ interface FieldPattern {
   learnedAt: string;
 }
 
-interface LearnedPatterns {
-  patterns: FieldPattern[];
-  lastUpdated: string;
-}
-
 interface VisionAnalysisResult {
   fields: Array<{
     label: string;
@@ -23,14 +18,61 @@ interface VisionAnalysisResult {
   patterns: FieldPattern[];
 }
 
-const OPENAI_API_KEY = process.env.OPENAI_API_KEY || "";
+const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY || "";
+const DAILY_LIMIT = 50;
+const RATE_FILE = "/tmp/simplify-learn-rate.json";
+
+interface RateData {
+  date: string;
+  count: number;
+}
+
+function getRateData(): RateData {
+  try {
+    const fs = require("fs");
+    if (fs.existsSync(RATE_FILE)) {
+      return JSON.parse(fs.readFileSync(RATE_FILE, "utf8"));
+    }
+  } catch {}
+  return { date: "", count: 0 };
+}
+
+function incrementRate(): { allowed: boolean; remaining: number } {
+  const fs = require("fs");
+  const today = new Date().toISOString().slice(0, 10);
+  let data = getRateData();
+
+  if (data.date !== today) {
+    data = { date: today, count: 0 };
+  }
+
+  if (data.count >= DAILY_LIMIT) {
+    return { allowed: false, remaining: 0 };
+  }
+
+  data.count++;
+  fs.writeFileSync(RATE_FILE, JSON.stringify(data));
+  return { allowed: true, remaining: DAILY_LIMIT - data.count };
+}
+
+export function getRemainingRequests(): number {
+  const today = new Date().toISOString().slice(0, 10);
+  const data = getRateData();
+  if (data.date !== today) return DAILY_LIMIT;
+  return Math.max(0, DAILY_LIMIT - data.count);
+}
 
 export async function analyzeScreenshot(
   imageBase64: string,
   context: { profileSummary: string; failedFields?: string[] },
 ): Promise<VisionAnalysisResult> {
-  if (!OPENAI_API_KEY) {
-    throw new Error("OPENAI_API_KEY not configured. Set it in your environment.");
+  if (!OPENROUTER_API_KEY) {
+    throw new Error("OPENROUTER_API_KEY not configured. Set it in your environment.");
+  }
+
+  const rate = incrementRate();
+  if (!rate.allowed) {
+    throw new Error(`Daily limit reached (${DAILY_LIMIT}/day). Resets at midnight UTC. Try again tomorrow.`);
   }
 
   const systemPrompt = `You are analyzing a job application form screenshot to help auto-fill it correctly.
@@ -73,14 +115,16 @@ Focus on:
 - Legal/compliance dropdowns
 - Any unfilled required fields`;
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${OPENAI_API_KEY}`,
+      Authorization: `Bearer ${OPENROUTER_API_KEY}`,
       "Content-Type": "application/json",
+      "HTTP-Referer": "https://simplify-clone.local",
+      "X-Title": "Simplify Clone",
     },
     body: JSON.stringify({
-      model: "gpt-4o",
+      model: "openai/gpt-4o",
       messages: [
         { role: "system", content: systemPrompt },
         {
@@ -98,7 +142,7 @@ Focus on:
 
   if (!res.ok) {
     const err = await res.text();
-    throw new Error(`OpenAI API error: ${res.status} ${err}`);
+    throw new Error(`OpenRouter API error: ${res.status} ${err}`);
   }
 
   const data = await res.json();
@@ -117,15 +161,20 @@ Focus on:
     learnedAt: new Date().toISOString(),
   }));
 
-  return parsed;
+  return { ...parsed, remaining: rate.remaining } as VisionAnalysisResult;
 }
 
 export async function analyzeTextDescription(
   description: string,
   context: { profileSummary: string },
 ): Promise<VisionAnalysisResult> {
-  if (!OPENAI_API_KEY) {
-    throw new Error("OPENAI_API_KEY not configured");
+  if (!OPENROUTER_API_KEY) {
+    throw new Error("OPENROUTER_API_KEY not configured");
+  }
+
+  const rate = incrementRate();
+  if (!rate.allowed) {
+    throw new Error(`Daily limit reached (${DAILY_LIMIT}/day). Resets at midnight UTC. Try again tomorrow.`);
   }
 
   const systemPrompt = `You help create fill patterns for job application forms.
@@ -155,14 +204,16 @@ Return JSON:
   ]
 }`;
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${OPENAI_API_KEY}`,
+      Authorization: `Bearer ${OPENROUTER_API_KEY}`,
       "Content-Type": "application/json",
+      "HTTP-Referer": "https://simplify-clone.local",
+      "X-Title": "Simplify Clone",
     },
     body: JSON.stringify({
-      model: "gpt-4o-mini",
+      model: "openai/gpt-4o-mini",
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: description },
@@ -174,7 +225,7 @@ Return JSON:
 
   if (!res.ok) {
     const err = await res.text();
-    throw new Error(`OpenAI API error: ${res.status} ${err}`);
+    throw new Error(`OpenRouter API error: ${res.status} ${err}`);
   }
 
   const data = await res.json();
@@ -193,5 +244,5 @@ Return JSON:
     learnedAt: new Date().toISOString(),
   }));
 
-  return parsed;
+  return { ...parsed, remaining: rate.remaining } as VisionAnalysisResult;
 }

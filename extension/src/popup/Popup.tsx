@@ -3,7 +3,7 @@ import type { FillPlan } from "@shared/types";
 import type { ApplicationLogEntry } from "@shared/messages";
 import type { QueueItem, QueueState } from "@shared/types";
 import { sendMessage, sendTabMessage } from "../lib/messaging";
-import { learnFromScreenshot, learnFromText } from "../lib/api";
+import { learnFromScreenshot, learnFromText, getLearnQuota } from "../lib/api";
 import { addLearnedPatterns, getProfile } from "../lib/storage";
 import mascotUrl from "./mascot.svg";
 
@@ -20,6 +20,7 @@ export function PopupApp() {
   const [showLearn, setShowLearn] = useState(false);
   const [learnText, setLearnText] = useState("");
   const [learnFile, setLearnFile] = useState<File | null>(null);
+  const [learnQuota, setLearnQuota] = useState<{ remaining: number; limit: number } | null>(null);
 
   function getSupportedTabOrThrow(tab?: chrome.tabs.Tab): { id: number } {
     if (!tab?.id) throw new Error("No active tab found. Open a job application tab and try again.");
@@ -209,7 +210,7 @@ export function PopupApp() {
         setStatus(`Learned ${result.patterns.length} new pattern(s). Future fills will use these.`);
         setLearnText("");
         setLearnFile(null);
-        setShowLearn(false);
+        try { setLearnQuota(await getLearnQuota()); } catch {}
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -280,9 +281,16 @@ export function PopupApp() {
       <div className="section">
         <div className="section-title">Learn from errors</div>
         <div className="row">
-          <button onClick={() => setShowLearn((v) => !v)} disabled={busy}>
+          <button onClick={async () => {
+            const next = !showLearn;
+            setShowLearn(next);
+            if (next) {
+              try { setLearnQuota(await getLearnQuota()); } catch {}
+            }
+          }} disabled={busy}>
             {showLearn ? "Hide Learn" : "Teach Simplify"}
           </button>
+          {learnQuota && <span className="muted" style={{ alignSelf: "center" }}>{learnQuota.remaining}/{learnQuota.limit} left today</span>}
         </div>
         {showLearn && (
           <div className="learn-box">
@@ -304,9 +312,9 @@ export function PopupApp() {
               className="primary"
               style={{ marginTop: "8px" }}
               onClick={handleLearn}
-              disabled={busy || (!learnText.trim() && !learnFile)}
+              disabled={busy || (!learnText.trim() && !learnFile) || (learnQuota?.remaining === 0)}
             >
-              Learn patterns
+              Learn patterns {learnQuota?.remaining === 0 ? "(limit reached)" : ""}
             </button>
           </div>
         )}
