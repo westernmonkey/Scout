@@ -101,8 +101,14 @@ export function OptionsApp() {
           <Field label="Last name" value={profile.personal.lastName} onChange={(v) => updatePersonal("lastName", v)} />
           <Field label="Email" value={profile.personal.email} onChange={(v) => updatePersonal("email", v)} />
           <Field label="Phone" value={profile.personal.phone} onChange={(v) => updatePersonal("phone", v)} />
+          <Field label="Address Line 1" value={profile.personal.addressLine1} onChange={(v) => updatePersonal("addressLine1", v)} />
+          <Field label="Address Line 2" value={profile.personal.addressLine2} onChange={(v) => updatePersonal("addressLine2", v)} />
           <Field label="City" value={profile.personal.city} onChange={(v) => updatePersonal("city", v)} />
           <Field label="State" value={profile.personal.state} onChange={(v) => updatePersonal("state", v)} />
+          <Field label="Zip Code" value={profile.personal.zip} onChange={(v) => updatePersonal("zip", v)} />
+          <Field label="Country" value={profile.personal.country} onChange={(v) => updatePersonal("country", v)} />
+          <Field label="Date of Birth" value={profile.personal.dateOfBirth} onChange={(v) => updatePersonal("dateOfBirth", v)} />
+          <Field label="Age Range" value={profile.personal.ageRange} onChange={(v) => updatePersonal("ageRange", v)} />
           <Field label="LinkedIn" value={profile.personal.linkedin} onChange={(v) => updatePersonal("linkedin", v)} />
           <Field label="Website" value={profile.personal.website} onChange={(v) => updatePersonal("website", v)} />
         </div>
@@ -123,7 +129,9 @@ export function OptionsApp() {
           </label>
           {profile.eeo.enabled && (
             <>
+              <Field label="Race/Ethnicity" value={profile.eeo.raceEthnicity} onChange={(v) => setProfile({ ...profile, eeo: { ...profile.eeo, raceEthnicity: v } })} />
               <Field label="Gender" value={profile.eeo.gender} onChange={(v) => setProfile({ ...profile, eeo: { ...profile.eeo, gender: v } })} />
+              <Field label="Pronouns" value={profile.eeo.pronouns} onChange={(v) => setProfile({ ...profile, eeo: { ...profile.eeo, pronouns: v } })} />
               <Field label="Veteran status" value={profile.eeo.veteranStatus} onChange={(v) => setProfile({ ...profile, eeo: { ...profile.eeo, veteranStatus: v } })} />
               <Field label="Disability status" value={profile.eeo.disabilityStatus} onChange={(v) => setProfile({ ...profile, eeo: { ...profile.eeo, disabilityStatus: v } })} />
             </>

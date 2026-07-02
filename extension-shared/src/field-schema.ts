@@ -114,6 +114,8 @@ export interface PersonalInfo {
   linkedin: string;
   portfolio: string;
   website: string;
+  dateOfBirth: string;
+  ageRange: string;
 }
 
 export interface WorkAuthorization {
@@ -161,6 +163,7 @@ export function emptyProfile(): UserProfile {
       firstName: "", lastName: "", preferredName: "", email: "", phone: "",
       addressLine1: "", addressLine2: "", city: "", state: "", zip: "", country: "United States",
       linkedin: "", portfolio: "", website: "",
+      dateOfBirth: "", ageRange: "",
     },
     workAuthorization: {
       authorized: "Yes", requiresSponsorship: "No", willingToRelocate: "Yes",

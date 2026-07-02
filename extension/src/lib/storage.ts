@@ -55,6 +55,8 @@ const PROFILE_SEED = {
     state: "WI",
     zip: "53706",
     country: "United States",
+    dateOfBirth: "2007-01-01",
+    ageRange: "18-20",
   },
   workAuthorization: {
     authorized: "Yes",
@@ -154,6 +156,8 @@ function applySeedIfMissing(profile: UserProfile): UserProfile {
   next.personal.state = fillIfBlank(next.personal.state, PROFILE_SEED.personal.state);
   next.personal.zip = fillIfBlank(next.personal.zip, PROFILE_SEED.personal.zip);
   next.personal.country = fillIfBlank(next.personal.country, PROFILE_SEED.personal.country);
+  next.personal.dateOfBirth = fillIfBlank(next.personal.dateOfBirth, PROFILE_SEED.personal.dateOfBirth);
+  next.personal.ageRange = fillIfBlank(next.personal.ageRange, PROFILE_SEED.personal.ageRange);
   next.workAuthorization.authorized = fillIfBlank(next.workAuthorization.authorized, PROFILE_SEED.workAuthorization.authorized);
   next.workAuthorization.requiresSponsorship = fillIfBlank(
     next.workAuthorization.requiresSponsorship,
