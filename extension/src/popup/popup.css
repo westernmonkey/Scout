@@ -46,7 +46,9 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .paste-box textarea { min-height: 72px; border: 1px solid #d9e3de; border-radius: 8px; padding: 8px; font-size: 12px; resize: vertical; }
 .queue-list .queue-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .queue-item.active { background: #e6f7f0; }
+.queue-item.opened { background: #fff6cf; border-left: 3px solid #eab308; }
 button.mini { padding: 4px 8px; font-size: 11px; }
+button.mini.opened { background: #fde68a; border-color: #f59e0b; color: #7c2d12; }
 button.linkish { background: none; border: none; color: #009a68; font-size: 11px; padding: 4px 0; cursor: pointer; }
 .muted { color: #71837b; font-size: 10px; }
 .learn-box { margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }

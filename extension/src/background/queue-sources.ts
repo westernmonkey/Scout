@@ -13,6 +13,9 @@ const US_HINT = /remote|united states|usa|u\.s\.|,\s*[a-z]{2}\b|new york|san fra
 const NON_US = /canada|united kingdom|india|singapore|germany|france|australia|\buk\b|britain|ontario|quebec|british columbia|vancouver, bc|markham, on|germany|yeovil|crawley|bracknell|solihull|neukirchen|gloucester, uk/i;
 const INTERN_HINT = /intern|co-?op|coop|new grad|entry level/i;
 
+const ATS_HOST_RE = /(myworkdayjobs\.com|greenhouse\.io|lever\.co|smartrecruiters\.com|ashbyhq\.com)$/i;
+const URL_CHECK_TIMEOUT_MS = 7000;
+
 export interface SourceFetchStats {
   scanned: number;
   kept: number;
@@ -57,6 +60,50 @@ function filterTargetCandidates(candidates: RawQueueCandidate[]): SourceFetchRes
   };
 }
 
+function isAtsHost(url: string): boolean {
+  try {
+    return ATS_HOST_RE.test(new URL(url).hostname.replace(/^www\./, ""));
+  } catch {
+    return false;
+  }
+}
+
+async function isLikelyReachable(url: string): Promise<boolean> {
+  if (!isAtsHost(url)) return true;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), URL_CHECK_TIMEOUT_MS);
+
+  try {
+    const res = await fetch(url, { method: "HEAD", redirect: "follow", signal: controller.signal });
+    if (res.status === 404 || res.status === 410) return false;
+    if (res.status >= 500) return false;
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function verifyReachableCandidates(candidates: RawQueueCandidate[]): Promise<RawQueueCandidate[]> {
+  const checks = await Promise.all(candidates.map(async (candidate) => ({
+    candidate,
+    ok: await isLikelyReachable(candidate.url),
+  })));
+  return checks.filter((c) => c.ok).map((c) => c.candidate);
+}
+
+async function verifySourceResult(result: SourceFetchResult): Promise<SourceFetchResult> {
+  const candidates = await verifyReachableCandidates(result.candidates);
+  return {
+    candidates,
+    stats: {
+      scanned: result.stats.scanned,
+      kept: candidates.length,
+    },
+  };
+}
+
 export async function fetchRadarCandidates(): Promise<SourceFetchResult> {
   try {
     const res = await fetch(RADAR_API);
@@ -94,6 +141,7 @@ export async function fetchSimplifyCandidates(): Promise<SourceFetchResult> {
       if (!res.ok) continue;
       const listings = (await res.json()) as SimplifyListing[];
       for (const d of listings) {
+        if (d.active === false) continue;
         if (d.is_visible === false) continue;
         const title = d.title || "";
         const company = d.company_name || "";
@@ -144,11 +192,17 @@ export interface BuildCandidatesResult {
 }
 
 export async function buildAllCandidates(manualUrls: string[]): Promise<BuildCandidatesResult> {
-  const [radarResult, simplifyResult] = await Promise.all([
+  const [radarFetched, simplifyFetched] = await Promise.all([
     fetchRadarCandidates(),
     fetchSimplifyCandidates(),
   ]);
-  const manualResult = await fetchManualCandidates(manualUrls);
+  const manualFetched = await fetchManualCandidates(manualUrls);
+
+  const [radarResult, simplifyResult, manualResult] = await Promise.all([
+    verifySourceResult(radarFetched),
+    verifySourceResult(simplifyFetched),
+    verifySourceResult(manualFetched),
+  ]);
 
   const filterStats = {
     radar: radarResult.stats,

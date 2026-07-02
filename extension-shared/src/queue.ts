@@ -1,13 +1,14 @@
 import type { QueueItem, QueueItemStatus, RawQueueCandidate } from "./types.js";
 
 export function normalizeUrl(url: string): string {
+  const cleaned = url.trim().replace(/[.,;:!?]+$/, "");
   try {
-    const u = new URL(url.trim());
+    const u = new URL(cleaned);
     u.hash = "";
     if (u.pathname.endsWith("/")) u.pathname = u.pathname.slice(0, -1);
     return u.toString();
   } catch {
-    return url.trim().toLowerCase();
+    return cleaned.toLowerCase();
   }
 }
 

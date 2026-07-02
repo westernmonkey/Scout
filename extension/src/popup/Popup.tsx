@@ -189,6 +189,10 @@ export function PopupApp() {
     }
   }
 
+  async function openExtensionsPage() {
+    await chrome.tabs.create({ url: "chrome://extensions" });
+  }
+
   async function handleLearn() {
     if (busy) return;
     setBusy(true);
@@ -223,7 +227,7 @@ export function PopupApp() {
     }
   }
 
-  const queuePreview = (queue?.items ?? []).filter((i) => i.status === "pending").slice(0, 8);
+  const queuePreview = (queue?.items ?? []).filter((i) => i.status === "pending" || i.status === "opened").slice(0, 10);
 
   return (
     <div className="wrap">
@@ -257,14 +261,20 @@ export function PopupApp() {
           <div className="stat"><b>{counts.failed}</b><span>Failed</span></div>
         </div>
         <div className="list queue-list">
-          {queuePreview.length === 0 && <div className="item">No pending internships. Click Build Queue.</div>}
+          {queuePreview.length === 0 && <div className="item">No pending/opened internships. Click Build Queue.</div>}
           {queuePreview.map((item) => (
-            <div key={item.id} className={`item queue-item ${item.id === queue?.activeItemId ? "active" : ""}`}>
+            <div key={item.id} className={`item queue-item ${item.id === queue?.activeItemId ? "active" : ""} ${item.status === "opened" ? "opened" : ""}`}>
               <div>
                 <b>{item.role || "Internship"}</b>
-                <div className="muted">{queueCompanyLabel(item)} · pending</div>
+                <div className="muted">{queueCompanyLabel(item)} · {item.status}</div>
               </div>
-              <button className="mini" onClick={() => openItem(item)} disabled={busy}>Open</button>
+              <button
+                className={`mini ${item.status === "opened" ? "opened" : ""}`}
+                onClick={() => openItem(item)}
+                disabled={busy || item.status === "opened"}
+              >
+                {item.status === "opened" ? "Opened" : "Open"}
+              </button>
             </div>
           ))}
         </div>
@@ -279,6 +289,7 @@ export function PopupApp() {
           <button className="primary" onClick={scan} disabled={busy}>Scan form</button>
           <button className="primary" onClick={fill} disabled={busy}>Start Fill</button>
           <button onClick={() => chrome.runtime.openOptionsPage()}>Profile</button>
+          <button onClick={openExtensionsPage}>Extensions</button>
         </div>
       </div>
 
