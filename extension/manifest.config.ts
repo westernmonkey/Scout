@@ -15,6 +15,12 @@ export default defineManifest({
   name: "Simplify Clone",
   version: "0.1.0",
   description: "Autofill job application forms on ATS platforms. You click Submit.",
+  icons: {
+    16: "src/assets/icons/icon-16.png",
+    32: "src/assets/icons/icon-32.png",
+    48: "src/assets/icons/icon-48.png",
+    128: "src/assets/icons/icon-128.png",
+  },
   permissions: ["activeTab", "storage", "scripting"],
   host_permissions: [...ATS_HOSTS, ...QUEUE_HOSTS],
   background: {
@@ -23,6 +29,10 @@ export default defineManifest({
   },
   action: {
     default_title: "Simplify Clone",
+    default_icon: {
+      16: "src/assets/icons/icon-16.png",
+      32: "src/assets/icons/icon-32.png",
+    },
     default_popup: "src/popup/index.html",
   },
   options_page: "src/options/index.html",

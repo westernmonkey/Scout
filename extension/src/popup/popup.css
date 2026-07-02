@@ -10,6 +10,17 @@ body {
 .wrap { padding: 14px; }
 h1 { font-size: 15px; margin: 0 0 4px; }
 .sub { color: #71837b; font-size: 11px; margin-bottom: 12px; }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brand-mascot {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  box-shadow: 0 2px 8px rgba(16, 107, 78, 0.26);
+}
 .row { display: flex; gap: 8px; margin-bottom: 10px; }
 button {
   border: 1px solid #d9e3de; background: #fff; border-radius: 8px;

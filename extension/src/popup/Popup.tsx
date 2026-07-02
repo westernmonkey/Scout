@@ -3,6 +3,7 @@ import type { FillPlan } from "@shared/types";
 import type { ApplicationLogEntry } from "@shared/messages";
 import type { QueueItem, QueueState } from "@shared/types";
 import { sendMessage, sendTabMessage } from "../lib/messaging";
+import mascotUrl from "./mascot.svg";
 
 export function PopupApp() {
   const [plan, setPlan] = useState<FillPlan | null>(null);
@@ -182,7 +183,10 @@ export function PopupApp() {
 
   return (
     <div className="wrap">
-      <h1>Simplify Clone</h1>
+      <div className="brand">
+        <img src={mascotUrl} className="brand-mascot" alt="Simplify mascot" />
+        <h1>Simplify Clone</h1>
+      </div>
       <div className="sub">Build queue → Open next → Start Fill. You click Submit.</div>
 
       <div className="section">
