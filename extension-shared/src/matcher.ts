@@ -56,14 +56,25 @@ function inferDropdownAnswer(signals: string, profile: UserProfile): string | nu
   const s = normalize(signals);
   if (!s) return null;
 
+  if (/terms|conditions|privacy policy|consent|certify|acknowledge/.test(s)) return "Yes";
   if (/18\s+years|age\s+or\s+older|at\s+least\s+18/.test(s)) return "Yes";
   if (/former\s+employee|employee\s+of|worked\s+for|family\s+member|relative|conflict\s+of\s+interest/.test(s)) return "No";
   if (/sponsor|sponsorship|visa/.test(s)) return yesNoFromProfileValue(profile.workAuthorization.requiresSponsorship) === "Yes" ? "Yes" : "No";
   if (/authorized|right\s+to\s+work|work\s+permit|legally\s+work|eligible\s+to\s+work/.test(s)) {
     return yesNoFromProfileValue(profile.workAuthorization.authorized) ?? "Yes";
   }
-  if (/veteran|military/.test(s)) return yesNoFromProfileValue(profile.eeo.veteranStatus) ?? "No";
-  if (/disab|handicap/.test(s)) return yesNoFromProfileValue(profile.eeo.disabilityStatus) ?? "No";
+  if (/veteran|military/.test(s)) {
+    if (/not a protected veteran|i am not a protected veteran|not veteran/.test(s)) {
+      return "I am not a protected veteran";
+    }
+    return yesNoFromProfileValue(profile.eeo.veteranStatus) ?? "No";
+  }
+  if (/disab|handicap/.test(s)) {
+    if (/do not have a disability|no disability|not disabled/.test(s)) {
+      return "No, I do not have a disability";
+    }
+    return yesNoFromProfileValue(profile.eeo.disabilityStatus) ?? "No";
+  }
   return null;
 }
 
@@ -170,7 +181,7 @@ export function matchField(field: DetectedField, profile: UserProfile): MatchedF
   }
 
   if (!bestKey || bestScore < CONFIDENCE_REVIEW) {
-    if (field.isSelect || field.isCustomDropdown) {
+    if (field.isSelect || field.isCustomDropdown || field.inputType === "radio" || field.inputType === "checkbox") {
       const custom = Object.entries(profile.customAnswers).find(([question]) => fuzzyScore(signals, question) >= 0.75);
       if (custom?.[1]) {
         return {

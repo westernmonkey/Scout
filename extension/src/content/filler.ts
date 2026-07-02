@@ -69,6 +69,38 @@ function pickBestOption<T>(items: T[], label: (item: T) => string, value: string
   return bestScore >= 0.5 ? best : null;
 }
 
+function yesNoValue(value: string): "yes" | "no" | null {
+  const v = normalize(value);
+  if (!v) return null;
+  if (/\b(no|not|none|never|without)\b/.test(v)) return "no";
+  if (/\b(yes|authorized|eligible|able|agree|accept)\b/.test(v)) return "yes";
+  return null;
+}
+
+function labelForInput(input: HTMLInputElement): string {
+  const explicit = input.id
+    ? document.querySelector(`label[for="${CSS.escape(input.id)}"]`)?.textContent
+    : "";
+  const parent = input.closest("label")?.textContent || "";
+  const aria = input.getAttribute("aria-label") || "";
+  const nearby = input.closest("[role='group'], fieldset, .form-group, [data-automation-id*='field']")
+    ?.querySelector("legend, [data-automation-id*='label'], label")?.textContent || "";
+  return [explicit, parent, aria, nearby, input.value, input.name].filter(Boolean).join(" ").trim();
+}
+
+function shouldCheckCheckbox(input: HTMLInputElement, value: string): boolean {
+  const label = normalize(labelForInput(input));
+  if (/terms|conditions|privacy|consent|acknowledge|certify/.test(label)) return true;
+
+  const yn = yesNoValue(value);
+  if (yn === "yes") return true;
+  if (yn === "no") {
+    if (/\b(no|not|do not|without|decline|never)\b/.test(label)) return true;
+    if (/yes|agree|accept/.test(label)) return false;
+  }
+  return optionScore(label, value) >= 0.6;
+}
+
 function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
   const proto = el instanceof HTMLTextAreaElement
     ? HTMLTextAreaElement.prototype
@@ -178,6 +210,41 @@ async function fillCustomDropdown(el: Element, value: string): Promise<boolean> 
   return true;
 }
 
+async function fillRadio(el: Element, value: string): Promise<boolean> {
+  const input = el as HTMLInputElement;
+  const group = input.name
+    ? [...document.querySelectorAll(`input[type="radio"][name="${CSS.escape(input.name)}"]`)] as HTMLInputElement[]
+    : [input];
+  const candidates = group.filter((r) => !r.disabled && (r.offsetParent !== null || r.getClientRects().length > 0));
+  if (candidates.length === 0) return false;
+  const target = pickBestOption(candidates, (r) => labelForInput(r), value);
+  if (!target) return false;
+  target.scrollIntoView({ block: "center", behavior: "instant" });
+  if (!target.checked) {
+    target.focus();
+    target.click();
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+    target.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  await sleep(jitter());
+  return target.checked;
+}
+
+async function fillCheckbox(el: Element, value: string): Promise<boolean> {
+  const input = el as HTMLInputElement;
+  if (input.disabled) return false;
+  input.scrollIntoView({ block: "center", behavior: "instant" });
+  const shouldCheck = shouldCheckCheckbox(input, value);
+  if (input.checked !== shouldCheck) {
+    input.focus();
+    input.click();
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  await sleep(jitter());
+  return input.checked === shouldCheck;
+}
+
 function guardNoAutoSubmit(): void {
   document.querySelectorAll(SUBMIT_SELECTOR).forEach((btn) => {
     btn.setAttribute("data-sc-guarded", "1");
@@ -197,6 +264,14 @@ async function fillOne(m: MatchedField): Promise<{ ok: boolean; message: string 
   if (!shouldAttemptFill(m)) return { ok: false, message: "skipped (review/file/essay)" };
 
   try {
+    if (m.field.inputType === "radio") {
+      const ok = await fillRadio(el, m.value);
+      return { ok, message: ok ? "filled radio" : `radio option not found for "${m.value}"` };
+    }
+    if (m.field.inputType === "checkbox") {
+      const ok = await fillCheckbox(el, m.value);
+      return { ok, message: ok ? "filled checkbox" : `checkbox fill failed for "${m.value}"` };
+    }
     if (m.field.isSelect) {
       const ok = await fillSelect(el, m.value);
       return { ok, message: ok ? "filled select" : `select option not found for "${m.value}"` };

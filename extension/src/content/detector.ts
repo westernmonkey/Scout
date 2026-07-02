@@ -65,7 +65,7 @@ function selectorFor(el: Element): string {
 
 export function scanDomFields(root: ParentNode = document): DetectedField[] {
   const nodes = root.querySelectorAll(
-    "input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=checkbox]):not([type=radio]), textarea, select, [role='combobox'], [aria-haspopup='listbox'], [contenteditable='true']",
+    "input:not([type=hidden]):not([type=submit]):not([type=button]), textarea, select, [role='combobox'], [aria-haspopup='listbox'], [contenteditable='true']",
   );
   const out: DetectedField[] = [];
   nodes.forEach((el, idx) => {
