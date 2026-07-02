@@ -47,6 +47,35 @@ function valueAliases(value: string): string[] {
       "not transgender",
     );
   }
+  if (v.includes("authorized to work in the united states")) {
+    aliases.push(
+      "authorized to work in the us",
+      "authorized to work in us",
+      "currently authorized",
+      "eligible to work in the united states",
+      "us work authorized",
+      "do not require sponsorship",
+      "no sponsorship",
+    );
+  }
+  if (v.includes("not currently authorized to work in the united states")) {
+    aliases.push(
+      "not authorized to work in the us",
+      "not authorized to work in united states",
+      "require visa sponsorship",
+      "will require sponsorship",
+      "need sponsorship",
+    );
+  }
+  if (v.includes("will require sponsorship")) {
+    aliases.push(
+      "require sponsorship",
+      "need sponsorship",
+      "f1 visa",
+      "work visa",
+      "sponsorship required",
+    );
+  }
   if (v.includes("sponsorship") && (v.includes("no") || v.includes("not"))) {
     aliases.push("no", "do not require sponsorship", "will not require sponsorship");
   }

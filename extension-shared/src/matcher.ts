@@ -52,11 +52,24 @@ function yesNoFromProfileValue(value: string): string | null {
   return null;
 }
 
+function workAuthorizationStatusAnswer(profile: UserProfile): string {
+  const authorized = yesNoFromProfileValue(profile.workAuthorization.authorized) === "Yes";
+  const needsSponsorship = yesNoFromProfileValue(profile.workAuthorization.requiresSponsorship) === "Yes";
+  if (!authorized) return "I am not currently authorized to work in the United States";
+  if (needsSponsorship) {
+    return "I am currently authorized to work in the United States but will require sponsorship";
+  }
+  return "I am authorized to work in the United States and do not require sponsorship";
+}
+
 function inferDropdownAnswer(signals: string, profile: UserProfile): string | null {
   const s = normalize(signals);
   if (!s) return null;
 
   if (/terms|conditions|privacy policy|consent|certify|acknowledge/.test(s)) return "Yes";
+  if (/current work authorization status|work authorization status|authorized to work in the united states/.test(s)) {
+    return workAuthorizationStatusAnswer(profile);
+  }
   if (/gender identity|describe your gender|gender/.test(s)) return profile.eeo.gender || "Man";
   if (/sexual orientation/.test(s)) return "I don't wish to answer";
   if (/transgender/.test(s)) return "No";
