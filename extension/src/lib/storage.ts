@@ -15,8 +15,12 @@ const PROFILE_SEED = {
     lastName: "Sagala",
     email: "ssagala@wisc.edu",
     phone: "608-421-4672",
+    addressLine1: "835 W Dayton St",
+    addressLine2: "",
     city: "Madison",
     state: "WI",
+    zip: "53706",
+    country: "United States",
   },
   workAuthorization: {
     authorized: "Yes",
@@ -110,8 +114,12 @@ function applySeedIfMissing(profile: UserProfile): UserProfile {
   next.personal.lastName = fillIfBlank(next.personal.lastName, PROFILE_SEED.personal.lastName);
   next.personal.email = fillIfBlank(next.personal.email, PROFILE_SEED.personal.email);
   next.personal.phone = fillIfBlank(next.personal.phone, PROFILE_SEED.personal.phone);
+  next.personal.addressLine1 = fillIfBlank(next.personal.addressLine1, PROFILE_SEED.personal.addressLine1);
+  next.personal.addressLine2 = fillIfBlank(next.personal.addressLine2, PROFILE_SEED.personal.addressLine2);
   next.personal.city = fillIfBlank(next.personal.city, PROFILE_SEED.personal.city);
   next.personal.state = fillIfBlank(next.personal.state, PROFILE_SEED.personal.state);
+  next.personal.zip = fillIfBlank(next.personal.zip, PROFILE_SEED.personal.zip);
+  next.personal.country = fillIfBlank(next.personal.country, PROFILE_SEED.personal.country);
   next.workAuthorization.authorized = fillIfBlank(next.workAuthorization.authorized, PROFILE_SEED.workAuthorization.authorized);
   next.workAuthorization.requiresSponsorship = fillIfBlank(
     next.workAuthorization.requiresSponsorship,
