@@ -18,6 +18,8 @@ interface VisionAnalysisResult {
   patterns: FieldPattern[];
 }
 
+import fs from "fs";
+
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY || "";
 const DAILY_LIMIT = 50;
 const RATE_FILE = "/tmp/simplify-learn-rate.json";
@@ -29,7 +31,6 @@ interface RateData {
 
 function getRateData(): RateData {
   try {
-    const fs = require("fs");
     if (fs.existsSync(RATE_FILE)) {
       return JSON.parse(fs.readFileSync(RATE_FILE, "utf8"));
     }
@@ -38,7 +39,6 @@ function getRateData(): RateData {
 }
 
 function incrementRate(): { allowed: boolean; remaining: number } {
-  const fs = require("fs");
   const today = new Date().toISOString().slice(0, 10);
   let data = getRateData();
 

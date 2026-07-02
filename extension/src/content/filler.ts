@@ -82,6 +82,12 @@ function valueAliases(value: string): string[] {
   if (v.includes("sponsorship") && (v.includes("yes") || v.includes("require"))) {
     aliases.push("yes", "require sponsorship", "will require sponsorship");
   }
+  if (v === "asian" || v.includes("asian")) {
+    aliases.push("asian", "asian (not hispanic or latino)", "asian or asian american");
+  }
+  if (v === "21-29" || v === "21 29") {
+    aliases.push("21-29", "21 - 29", "21 to 29", "20-29", "18-29");
+  }
   return [...new Set(aliases)];
 }
 
@@ -142,10 +148,39 @@ function labelForInput(input: HTMLInputElement): string {
 
 function shouldCheckCheckbox(input: HTMLInputElement, value: string): boolean {
   const label = normalize(labelForInput(input));
+  const v = normalize(value);
+
   if (/terms|conditions|privacy|consent|acknowledge|certify/.test(label)) return true;
-  if (/ethnicity|race|ethnic/.test(label) && /asian/.test(normalize(value))) {
-    if (/asian/.test(label)) return true;
-    if (/american indian|alaska|black|african|hawaiian|pacific|two or more|white|decline/.test(label)) return false;
+
+  if (/ethnicity|race|ethnic/.test(label) || isEthnicityOption(label)) {
+    if (/asian/.test(v)) {
+      return /\basian\b/.test(label) && !/pacific|hawaiian/.test(label);
+    }
+    if (/hispanic|latino|spanish/.test(v)) {
+      return /hispanic|latino|spanish/.test(label);
+    }
+    if (/white|caucasian/.test(v)) {
+      return /white|caucasian/.test(label);
+    }
+    if (/black|african american/.test(v)) {
+      return /black|african/.test(label);
+    }
+    if (/native american|american indian|alaska native/.test(v)) {
+      return /native american|american indian|alaska|indigenous/.test(label);
+    }
+    if (/pacific islander|hawaiian/.test(v)) {
+      return /pacific|hawaiian/.test(label);
+    }
+    if (/middle eastern|north african/.test(v)) {
+      return /middle eastern|north african/.test(label);
+    }
+    if (/two or more|multiracial/.test(v)) {
+      return /two or more|multiple|multiracial/.test(label);
+    }
+    if (/decline|prefer not/.test(v)) {
+      return /decline|prefer not|other/.test(label);
+    }
+    return false;
   }
 
   const yn = yesNoValue(value);
@@ -160,6 +195,10 @@ function shouldCheckCheckbox(input: HTMLInputElement, value: string): boolean {
     return score >= 0.72;
   }
   return score >= 0.72;
+}
+
+function isEthnicityOption(label: string): boolean {
+  return /asian|hispanic|latino|white|caucasian|black|african|native|pacific|hawaiian|middle eastern|indigenous|first nations/.test(label);
 }
 
 function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {

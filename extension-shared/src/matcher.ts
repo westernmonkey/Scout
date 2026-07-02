@@ -121,7 +121,8 @@ function inferDropdownAnswer(signals: string, profile: UserProfile): string | nu
   if (/sexual orientation/.test(s)) return "I don't wish to answer";
   if (/transgender/.test(s)) return "No";
   if (/hispanic|latino/.test(s)) return "No";
-  if (/race|ethnicity|ethnic/.test(s)) return profile.eeo.raceEthnicity || "Asian";
+  if (/\brace\b|ethnicity|ethnic background/.test(s)) return profile.eeo.raceEthnicity || "Asian";
+  if (/age\s*range|your\s+age|how\s+old/.test(s)) return "21-29";
   if (/18\s+years|age\s+or\s+older|at\s+least\s+18/.test(s)) return "Yes";
   if (/former\s+employee|employee\s+of|worked\s+for|family\s+member|relative|conflict\s+of\s+interest/.test(s)) return "No";
   if (/sponsor|sponsorship|visa/.test(s)) return yesNoFromProfileValue(profile.workAuthorization.requiresSponsorship) === "Yes" ? "Yes" : "No";
