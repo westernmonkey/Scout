@@ -58,6 +58,7 @@ function inferDropdownAnswer(signals: string, profile: UserProfile): string | nu
 
   if (/terms|conditions|privacy policy|consent|certify|acknowledge/.test(s)) return "Yes";
   if (/gender identity|describe your gender|gender/.test(s)) return profile.eeo.gender || "Man";
+  if (/sexual orientation/.test(s)) return "I don't wish to answer";
   if (/transgender/.test(s)) return "No";
   if (/hispanic|latino/.test(s)) return "No";
   if (/race|ethnicity|ethnic/.test(s)) return profile.eeo.raceEthnicity || "Asian";

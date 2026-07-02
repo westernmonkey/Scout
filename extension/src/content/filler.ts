@@ -30,11 +30,22 @@ function valueAliases(value: string): string[] {
   if (v === "man") aliases.push("male");
   if (v === "female") aliases.push("woman");
   if (v === "woman") aliases.push("female");
+  if (v.includes("wish to answer")) aliases.push("prefer not to answer", "decline to answer", "i dont wish to answer");
   if (["yes", "true", "y"].includes(v)) {
     aliases.push("authorized", "i am authorized", "eligible", "legally authorized");
   }
   if (["no", "false", "n"].includes(v)) {
-    aliases.push("not authorized", "i am not authorized", "ineligible");
+    aliases.push(
+      "not authorized",
+      "i am not authorized",
+      "ineligible",
+      "i am not a veteran",
+      "not a protected veteran",
+      "no i do not have a disability",
+      "i do not have a disability",
+      "not disabled",
+      "not transgender",
+    );
   }
   if (v.includes("sponsorship") && (v.includes("no") || v.includes("not"))) {
     aliases.push("no", "do not require sponsorship", "will not require sponsorship");
@@ -230,6 +241,7 @@ async function fillCustomDropdown(el: Element, value: string): Promise<boolean> 
   optionEl.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
   optionEl.click();
   optionEl.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await sleep(jitter());
   return true;
 }
