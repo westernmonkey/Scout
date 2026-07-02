@@ -57,6 +57,7 @@ function inferDropdownAnswer(signals: string, profile: UserProfile): string | nu
   if (!s) return null;
 
   if (/terms|conditions|privacy policy|consent|certify|acknowledge/.test(s)) return "Yes";
+  if (/hispanic|latino/.test(s)) return "No";
   if (/18\s+years|age\s+or\s+older|at\s+least\s+18/.test(s)) return "Yes";
   if (/former\s+employee|employee\s+of|worked\s+for|family\s+member|relative|conflict\s+of\s+interest/.test(s)) return "No";
   if (/sponsor|sponsorship|visa/.test(s)) return yesNoFromProfileValue(profile.workAuthorization.requiresSponsorship) === "Yes" ? "Yes" : "No";
@@ -76,6 +77,70 @@ function inferDropdownAnswer(signals: string, profile: UserProfile): string | nu
     return yesNoFromProfileValue(profile.eeo.disabilityStatus) ?? "No";
   }
   return null;
+}
+
+function parseWorkExperienceIndex(field: DetectedField, signals: string): number | null {
+  const blobs = [signals, field.name, field.label, field.section].filter(Boolean).join(" ");
+  const patterns = [
+    /work\s*experience\s*(\d+)/i,
+    /employment\s*(\d+)/i,
+    /workexperience[^0-9]{0,6}(\d+)/i,
+    /experience[^0-9]{0,6}(\d+)/i,
+    /\[(\d+)\]/,
+    /_(\d+)_/,
+  ];
+  for (const re of patterns) {
+    const m = blobs.match(re);
+    if (!m?.[1]) continue;
+    const n = Number(m[1]);
+    if (Number.isFinite(n) && n > 0) return n - 1;
+  }
+  return null;
+}
+
+function formatMonthYear(date: string): string {
+  const trimmed = date.trim();
+  if (!trimmed) return "";
+  const iso = trimmed.match(/^(\d{4})-(\d{2})$/);
+  if (iso) return `${iso[2]}/${iso[1]}`;
+  const slash = trimmed.match(/^(\d{1,2})\/(\d{4})$/);
+  if (slash) return `${slash[1].padStart(2, "0")}/${slash[2]}`;
+  return trimmed;
+}
+
+function matchWorkExperienceField(field: DetectedField, profile: UserProfile, signals: string): MatchedField | null {
+  if (!profile.workHistory.length) return null;
+  const s = normalize(signals);
+  const looksLikeWorkExp = /work experience|employment|current(ly)? work here|job title|role description|company|from|to/.test(s);
+  if (!looksLikeWorkExp) return null;
+
+  const idx = parseWorkExperienceIndex(field, signals);
+  const fallbackIndex = idx != null && profile.workHistory[idx] ? idx : 0;
+  const entry = profile.workHistory[fallbackIndex];
+  if (!entry) return null;
+
+  const label = normalize([field.label, field.ariaLabel, field.placeholder, field.name].join(" "));
+  let value = "";
+
+  if (/job title|title/.test(label)) value = entry.title;
+  else if (/company|employer|organization/.test(label)) value = entry.company;
+  else if (/role description|description|responsibilit/.test(label)) value = entry.description;
+  else if (/from|start/.test(label)) value = formatMonthYear(entry.startDate);
+  else if (/\bto\b|end/.test(label)) value = entry.current ? "" : formatMonthYear(entry.endDate);
+  else if (/currently work here|current employer|present role/.test(label)) value = entry.current ? "Yes" : "No";
+  else if (/location|city/.test(label)) value = "";
+
+  if (!value && value !== "") return null;
+  if (!value && !/currently work here|current employer|present role/.test(label)) return null;
+
+  return {
+    field,
+    profileKey: "workHistory",
+    value,
+    confidence: 0.93,
+    bucket: "autofill",
+    reason: `work experience mapping (${fallbackIndex + 1})`,
+  };
 }
 
 const GH_FIELD_NAMES: Record<string, FieldKey> = {
@@ -141,6 +206,9 @@ export function matchField(field: DetectedField, profile: UserProfile): MatchedF
     field.name,
     field.section,
   ].filter(Boolean).join(" ");
+
+  const workHistoryMatch = matchWorkExperienceField(field, profile, signals);
+  if (workHistoryMatch) return workHistoryMatch;
 
   const ghKey = field.name ? GH_FIELD_NAMES[field.name] : undefined;
   if (ghKey) {

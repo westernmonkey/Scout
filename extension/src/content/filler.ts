@@ -93,12 +93,17 @@ function shouldCheckCheckbox(input: HTMLInputElement, value: string): boolean {
   if (/terms|conditions|privacy|consent|acknowledge|certify/.test(label)) return true;
 
   const yn = yesNoValue(value);
-  if (yn === "yes") return true;
+  const score = optionScore(label, value);
+  if (yn === "yes") {
+    if (/yes|agree|accept|authorized|eligible|currently|i am|true/.test(label)) return true;
+    return score >= 0.72;
+  }
   if (yn === "no") {
     if (/\b(no|not|do not|without|decline|never)\b/.test(label)) return true;
     if (/yes|agree|accept/.test(label)) return false;
+    return score >= 0.72;
   }
-  return optionScore(label, value) >= 0.6;
+  return score >= 0.72;
 }
 
 function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
