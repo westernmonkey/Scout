@@ -44,6 +44,29 @@ function fuzzyScore(a: string, b: string): number {
   return Math.max(overlap, lev * 0.85);
 }
 
+function yesNoFromProfileValue(value: string): string | null {
+  const v = normalize(value);
+  if (!v) return null;
+  if (/\b(no|not|none|never|without)\b/.test(v)) return "No";
+  if (/\b(yes|authorized|eligible|able)\b/.test(v)) return "Yes";
+  return null;
+}
+
+function inferDropdownAnswer(signals: string, profile: UserProfile): string | null {
+  const s = normalize(signals);
+  if (!s) return null;
+
+  if (/18\s+years|age\s+or\s+older|at\s+least\s+18/.test(s)) return "Yes";
+  if (/former\s+employee|employee\s+of|worked\s+for|family\s+member|relative|conflict\s+of\s+interest/.test(s)) return "No";
+  if (/sponsor|sponsorship|visa/.test(s)) return yesNoFromProfileValue(profile.workAuthorization.requiresSponsorship) === "Yes" ? "Yes" : "No";
+  if (/authorized|right\s+to\s+work|work\s+permit|legally\s+work|eligible\s+to\s+work/.test(s)) {
+    return yesNoFromProfileValue(profile.workAuthorization.authorized) ?? "Yes";
+  }
+  if (/veteran|military/.test(s)) return yesNoFromProfileValue(profile.eeo.veteranStatus) ?? "No";
+  if (/disab|handicap/.test(s)) return yesNoFromProfileValue(profile.eeo.disabilityStatus) ?? "No";
+  return null;
+}
+
 const GH_FIELD_NAMES: Record<string, FieldKey> = {
   first_name: "firstName",
   last_name: "lastName",
@@ -146,7 +169,33 @@ export function matchField(field: DetectedField, profile: UserProfile): MatchedF
     }
   }
 
-  if (!bestKey || bestScore < CONFIDENCE_REVIEW) return null;
+  if (!bestKey || bestScore < CONFIDENCE_REVIEW) {
+    if (field.isSelect || field.isCustomDropdown) {
+      const custom = Object.entries(profile.customAnswers).find(([question]) => fuzzyScore(signals, question) >= 0.75);
+      if (custom?.[1]) {
+        return {
+          field,
+          profileKey: "custom",
+          value: custom[1],
+          confidence: 0.76,
+          bucket: "autofill",
+          reason: `matched custom answer "${custom[0].slice(0, 40)}"`,
+        };
+      }
+      const inferred = inferDropdownAnswer(signals, profile);
+      if (inferred) {
+        return {
+          field,
+          profileKey: "custom",
+          value: inferred,
+          confidence: 0.74,
+          bucket: "autofill",
+          reason: "inferred yes/no answer from legal dropdown question",
+        };
+      }
+    }
+    return null;
+  }
 
   const value = profileValue(profile, bestKey);
   if (!value && bestKey !== "resumeFile") return null;

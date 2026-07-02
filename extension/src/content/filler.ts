@@ -10,6 +10,65 @@ function jitter(min = 50, max = 160): number {
   return Math.floor(min + Math.random() * (max - min));
 }
 
+function normalize(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function tokenOverlap(a: string, b: string): number {
+  const ta = new Set(normalize(a).split(" ").filter(Boolean));
+  const tb = new Set(normalize(b).split(" ").filter(Boolean));
+  if (!ta.size || !tb.size) return 0;
+  let inter = 0;
+  for (const t of ta) if (tb.has(t)) inter++;
+  return inter / Math.max(ta.size, tb.size);
+}
+
+function valueAliases(value: string): string[] {
+  const v = normalize(value);
+  const aliases = [v];
+  if (["yes", "true", "y"].includes(v)) {
+    aliases.push("authorized", "i am authorized", "eligible", "legally authorized");
+  }
+  if (["no", "false", "n"].includes(v)) {
+    aliases.push("not authorized", "i am not authorized", "ineligible");
+  }
+  if (v.includes("sponsorship") && (v.includes("no") || v.includes("not"))) {
+    aliases.push("no", "do not require sponsorship", "will not require sponsorship");
+  }
+  if (v.includes("sponsorship") && (v.includes("yes") || v.includes("require"))) {
+    aliases.push("yes", "require sponsorship", "will require sponsorship");
+  }
+  return [...new Set(aliases)];
+}
+
+function optionScore(optionText: string, value: string): number {
+  const text = normalize(optionText);
+  if (!text) return 0;
+  const aliases = valueAliases(value);
+  let best = 0;
+  for (const want of aliases) {
+    if (!want) continue;
+    if (text === want) best = Math.max(best, 1);
+    else if (text.startsWith(want) || want.startsWith(text)) best = Math.max(best, 0.95);
+    else if (text.includes(want) || want.includes(text)) best = Math.max(best, 0.9);
+    else best = Math.max(best, tokenOverlap(text, want) * 0.85);
+  }
+  return best;
+}
+
+function pickBestOption<T>(items: T[], label: (item: T) => string, value: string): T | null {
+  let best: T | null = null;
+  let bestScore = 0;
+  for (const item of items) {
+    const score = optionScore(label(item), value);
+    if (score > bestScore) {
+      best = item;
+      bestScore = score;
+    }
+  }
+  return bestScore >= 0.5 ? best : null;
+}
+
 function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
   const proto = el instanceof HTMLTextAreaElement
     ? HTMLTextAreaElement.prototype
@@ -36,16 +95,14 @@ async function fillText(el: Element, value: string): Promise<boolean> {
 async function fillSelect(el: Element, value: string): Promise<boolean> {
   const sel = el as HTMLSelectElement;
   sel.scrollIntoView({ block: "center", behavior: "instant" });
-  const options = [...sel.options];
-  const want = value.toLowerCase();
-  const target = options.find((o) => {
-    const t = o.text.toLowerCase();
-    return t.includes(want) || want.includes(t) || (want === "yes" && t === "yes") || (want === "no" && t === "no");
-  });
+  const options = [...sel.options].filter((o) => !o.disabled);
+  const target = pickBestOption(options, (o) => o.text || o.value, value);
   if (!target) return false;
+  sel.focus();
   sel.value = target.value;
   sel.dispatchEvent(new Event("input", { bubbles: true }));
   sel.dispatchEvent(new Event("change", { bubbles: true }));
+  sel.dispatchEvent(new Event("blur", { bubbles: true }));
   await sleep(jitter());
   return sel.value === target.value;
 }
@@ -69,11 +126,7 @@ async function fillReactSelect(near: Element, value: string): Promise<boolean> {
   const options = [...document.querySelectorAll(
     ".select__option, [class*='select__option'], [role='option'], .select2-results__option",
   )];
-  const want = value.toLowerCase();
-  const option = options.find((o) => {
-    const t = (o.textContent || "").toLowerCase().trim();
-    return t.includes(want) || want.includes(t);
-  });
+  const option = pickBestOption(options, (o) => o.textContent || "", value);
   if (!option) {
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     return false;
@@ -86,12 +139,41 @@ async function fillReactSelect(near: Element, value: string): Promise<boolean> {
 async function fillCustomDropdown(el: Element, value: string): Promise<boolean> {
   if (await fillReactSelect(el, value)) return true;
   const html = el as HTMLElement;
-  html.click();
-  await sleep(jitter(80, 220));
-  const option = [...document.querySelectorAll("[role='option'], li, button")]
-    .find((n) => n.textContent?.toLowerCase().includes(value.toLowerCase()));
+  const trigger =
+    (html.closest("[role='combobox'], [aria-haspopup='listbox']") as HTMLElement | null)
+    ?? (html.querySelector("[role='combobox'], [aria-haspopup='listbox']") as HTMLElement | null)
+    ?? html;
+  trigger.scrollIntoView({ block: "center", behavior: "instant" });
+  trigger.focus();
+  trigger.click();
+  await sleep(jitter(90, 240));
+
+  let candidates = [...document.querySelectorAll(
+    "[role='listbox'] [role='option'], [role='option'], [data-automation-id='menuItem'], [data-automation-id='promptOption'], [role='listbox'] li",
+  )].filter((n) => {
+    const h = n as HTMLElement;
+    return !!n.textContent?.trim() && h.getClientRects().length > 0;
+  });
+
+  if (candidates.length === 0) {
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    trigger.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowDown", bubbles: true }));
+    await sleep(jitter(80, 180));
+    candidates = [...document.querySelectorAll(
+      "[role='listbox'] [role='option'], [role='option'], [data-automation-id='menuItem'], [data-automation-id='promptOption'], [role='listbox'] li",
+    )].filter((n) => {
+      const h = n as HTMLElement;
+      return !!n.textContent?.trim() && h.getClientRects().length > 0;
+    });
+  }
+
+  const option = pickBestOption(candidates, (n) => n.textContent || "", value);
   if (!option) return false;
-  (option as HTMLElement).click();
+  const optionEl = option as HTMLElement;
+  optionEl.scrollIntoView({ block: "nearest", behavior: "instant" });
+  optionEl.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  optionEl.click();
+  optionEl.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
   await sleep(jitter());
   return true;
 }

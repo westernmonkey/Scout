@@ -22,6 +22,14 @@ const PROFILE_SEED = {
     authorized: "Yes",
     requiresSponsorship: "No",
   },
+  eeo: {
+    enabled: true,
+    raceEthnicity: "Asian",
+    veteranStatus: "I am not a protected veteran",
+    disabilityStatus: "No, I do not have a disability",
+    gender: "",
+    pronouns: "",
+  },
   education: [
     {
       id: "edu-uwmadison-bs-cs-stats",
@@ -77,11 +85,22 @@ function fillIfBlank(current: string, fallback: string): string {
   return current.trim() ? current : fallback;
 }
 
+function shouldReplaceEeoValue(current: string): boolean {
+  const value = current.trim().toLowerCase();
+  return (
+    !value
+    || value === "decline to self-identify"
+    || value === "i do not wish to answer"
+    || value === "prefer not to say"
+  );
+}
+
 function applySeedIfMissing(profile: UserProfile): UserProfile {
   const next: UserProfile = {
     ...profile,
     personal: { ...profile.personal },
     workAuthorization: { ...profile.workAuthorization },
+    eeo: { ...profile.eeo },
     education: [...profile.education],
     workHistory: [...profile.workHistory],
     skills: [...profile.skills],
@@ -98,6 +117,12 @@ function applySeedIfMissing(profile: UserProfile): UserProfile {
     next.workAuthorization.requiresSponsorship,
     PROFILE_SEED.workAuthorization.requiresSponsorship,
   );
+  next.eeo.enabled = PROFILE_SEED.eeo.enabled;
+  if (shouldReplaceEeoValue(next.eeo.raceEthnicity)) next.eeo.raceEthnicity = PROFILE_SEED.eeo.raceEthnicity;
+  if (shouldReplaceEeoValue(next.eeo.veteranStatus)) next.eeo.veteranStatus = PROFILE_SEED.eeo.veteranStatus;
+  if (shouldReplaceEeoValue(next.eeo.disabilityStatus)) next.eeo.disabilityStatus = PROFILE_SEED.eeo.disabilityStatus;
+  next.eeo.gender = fillIfBlank(next.eeo.gender, PROFILE_SEED.eeo.gender);
+  next.eeo.pronouns = fillIfBlank(next.eeo.pronouns, PROFILE_SEED.eeo.pronouns);
 
   if (next.education.length === 0) next.education = [...PROFILE_SEED.education];
   if (next.workHistory.length === 0) next.workHistory = [...PROFILE_SEED.workHistory];
