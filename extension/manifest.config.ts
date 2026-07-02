@@ -1,21 +1,12 @@
 import { defineManifest } from "@crxjs/vite-plugin";
 
-const ATS_HOSTS = [
-  "*://*.greenhouse.io/*",
-  "*://*.lever.co/*",
-  "*://*.myworkdayjobs.com/*",
-  "*://*.workday.com/*",
-  "*://*.icims.com/*",
-  "*://*.taleo.net/*",
-  "*://*.smartrecruiters.com/*",
-  "*://*.bamboohr.com/*",
-  "*://www.linkedin.com/*",
-  "*://www.indeed.com/*",
-];
+const ATS_HOSTS = ["http://*/*", "https://*/*"];
 
 const QUEUE_HOSTS = [
   "http://127.0.0.1:8400/*",
   "http://localhost:8400/*",
+  "http://127.0.0.1:8787/*",
+  "http://localhost:8787/*",
   "https://raw.githubusercontent.com/*",
 ];
 

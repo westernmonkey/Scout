@@ -9,13 +9,115 @@ const TELEMETRY_KEY = "telemetry";
 const QUEUE_KEY = "internshipQueue";
 const MANUAL_URLS_KEY = "manualJobrightUrls";
 
+const PROFILE_SEED = {
+  personal: {
+    firstName: "Stavan",
+    lastName: "Sagala",
+    email: "ssagala@wisc.edu",
+    phone: "608-421-4672",
+    city: "Madison",
+    state: "WI",
+  },
+  workAuthorization: {
+    authorized: "Yes",
+    requiresSponsorship: "No",
+  },
+  education: [
+    {
+      id: "edu-uwmadison-bs-cs-stats",
+      school: "University of Wisconsin-Madison",
+      degree: "Bachelor of Science",
+      major: "Computer Science and Statistics",
+      gpa: "",
+      startDate: "2025-09",
+      endDate: "2028-05",
+    },
+  ],
+  workHistory: [
+    {
+      id: "work-linkit-product-lead",
+      company: "Linkit - Fintech Company",
+      title: "Product Lead",
+      startDate: "2026-05",
+      endDate: "2026-06",
+      description: "Built bank statement analysis workflows and lead-capture automation for UAE SME clients.",
+      current: false,
+    },
+    {
+      id: "work-ragsdale-undergrad-researcher",
+      company: "Ragsdale Lab",
+      title: "Undergraduate Researcher",
+      startDate: "2026-01",
+      endDate: "2026-05",
+      description: "Developed synthetic-data and transformer workflows for phylogenetic ML analysis.",
+      current: false,
+    },
+  ],
+  skills: [
+    "Java",
+    "Python",
+    "JavaScript",
+    "HTML/CSS",
+    "R",
+    "React",
+    "Node.js",
+    "Flask",
+    "DuckDB",
+    "Git",
+    "Google Cloud Platform",
+    "Pandas",
+    "NumPy",
+    "Scikit-Learn",
+    "OpenCV",
+    "PyTorch",
+  ],
+} as const;
+
+function fillIfBlank(current: string, fallback: string): string {
+  return current.trim() ? current : fallback;
+}
+
+function applySeedIfMissing(profile: UserProfile): UserProfile {
+  const next: UserProfile = {
+    ...profile,
+    personal: { ...profile.personal },
+    workAuthorization: { ...profile.workAuthorization },
+    education: [...profile.education],
+    workHistory: [...profile.workHistory],
+    skills: [...profile.skills],
+  };
+
+  next.personal.firstName = fillIfBlank(next.personal.firstName, PROFILE_SEED.personal.firstName);
+  next.personal.lastName = fillIfBlank(next.personal.lastName, PROFILE_SEED.personal.lastName);
+  next.personal.email = fillIfBlank(next.personal.email, PROFILE_SEED.personal.email);
+  next.personal.phone = fillIfBlank(next.personal.phone, PROFILE_SEED.personal.phone);
+  next.personal.city = fillIfBlank(next.personal.city, PROFILE_SEED.personal.city);
+  next.personal.state = fillIfBlank(next.personal.state, PROFILE_SEED.personal.state);
+  next.workAuthorization.authorized = fillIfBlank(next.workAuthorization.authorized, PROFILE_SEED.workAuthorization.authorized);
+  next.workAuthorization.requiresSponsorship = fillIfBlank(
+    next.workAuthorization.requiresSponsorship,
+    PROFILE_SEED.workAuthorization.requiresSponsorship,
+  );
+
+  if (next.education.length === 0) next.education = [...PROFILE_SEED.education];
+  if (next.workHistory.length === 0) next.workHistory = [...PROFILE_SEED.workHistory];
+  if (next.skills.length === 0) next.skills = [...PROFILE_SEED.skills];
+
+  return next;
+}
+
 export function emptyQueue(): QueueState {
   return { items: [], activeItemId: null, builtAt: null };
 }
 
 export async function getProfile(): Promise<UserProfile> {
   const data = await chrome.storage.local.get(PROFILE_KEY);
-  return migrateProfile(data[PROFILE_KEY]);
+  const base = migrateProfile(data[PROFILE_KEY]);
+  const seeded = applySeedIfMissing(base);
+  if (JSON.stringify(seeded) !== JSON.stringify(base)) {
+    await saveProfile(seeded);
+  }
+  return seeded;
 }
 
 export async function saveProfile(profile: UserProfile): Promise<void> {

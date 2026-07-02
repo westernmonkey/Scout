@@ -58,8 +58,14 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
           return;
 
         case "BUILD_FILL_PLAN": {
-          const tabId = sender.tab?.id ?? await activeTabId();
-          const detected = await chrome.tabs.sendMessage(tabId, { type: "DETECT_FIELDS", payload: message.payload });
+          const payload = message.payload as { fields?: import("@shared/types").DetectedField[]; ats?: import("@shared/types").AtsPlatform } | undefined;
+          const detected =
+            payload?.fields && payload?.ats
+              ? { fields: payload.fields, ats: payload.ats }
+              : await (async () => {
+                  const tabId = sender.tab?.id ?? await activeTabId();
+                  return chrome.tabs.sendMessage(tabId, { type: "DETECT_FIELDS", payload: message.payload });
+                })();
           const profile = await getProfile();
           const { matched, unmatched, review } = buildMatches(detected.fields, profile);
           const plan: FillPlan = {

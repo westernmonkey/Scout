@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { FillPlan } from "@shared/types";
 import type { ApplicationLogEntry } from "@shared/messages";
 import type { QueueItem, QueueState } from "@shared/types";
-import { sendMessage } from "../lib/messaging";
+import { sendMessage, sendTabMessage } from "../lib/messaging";
 
 export function PopupApp() {
   const [plan, setPlan] = useState<FillPlan | null>(null);
@@ -14,6 +14,34 @@ export function PopupApp() {
   const [counts, setCounts] = useState({ pending: 0, opened: 0, filled: 0, skipped: 0, failed: 0, total: 0 });
   const [pasteText, setPasteText] = useState("");
   const [showPaste, setShowPaste] = useState(false);
+
+  function getSupportedTabOrThrow(tab?: chrome.tabs.Tab): { id: number } {
+    if (!tab?.id) throw new Error("No active tab found. Open a job application tab and try again.");
+    if (!tab.url || !/^https?:\/\//i.test(tab.url)) {
+      throw new Error("Scan works only on http(s) job pages. Open an ATS application page and retry.");
+    }
+    return { id: tab.id };
+  }
+
+  function normalizeTabMessagingError(error: unknown): Error {
+    const msg = String(error);
+    if (msg.includes("Receiving end does not exist")) {
+      return new Error("Could not connect to that page. Refresh the job form tab and try Scan again.");
+    }
+    if (msg.includes("Cannot access") || msg.includes("permission")) {
+      return new Error("This page is not accessible to the extension. Open a supported ATS application page.");
+    }
+    return error instanceof Error ? error : new Error(msg);
+  }
+
+  function queueCompanyLabel(item: QueueItem): string {
+    if (item.company && item.company !== "Unknown") return item.company;
+    try {
+      return new URL(item.url).hostname.replace(/^www\./, "");
+    } catch {
+      return item.source;
+    }
+  }
 
   async function refreshQueue() {
     const out = await sendMessage("GET_QUEUE");
@@ -115,13 +143,13 @@ export function PopupApp() {
     setBusy(true); setError("");
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (!tab?.id) throw new Error("no active tab");
-      const detected = await chrome.tabs.sendMessage(tab.id, { type: "DETECT_FIELDS" });
+      const active = getSupportedTabOrThrow(tab);
+      const detected = await sendTabMessage(active.id, "DETECT_FIELDS");
       const built = await sendMessage("BUILD_FILL_PLAN", detected);
       setPlan(built.plan);
       setStatus(`Detected ${detected.fields.length} fields on ${detected.ats}`);
     } catch (e) {
-      setError(String(e));
+      setError(normalizeTabMessagingError(e).message);
     } finally {
       setBusy(false);
     }
@@ -135,22 +163,22 @@ export function PopupApp() {
         throw new Error("Profile incomplete — open Profile and save your name + email first.");
       }
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (!tab?.id) throw new Error("no active tab");
-      const detected = await chrome.tabs.sendMessage(tab.id, { type: "DETECT_FIELDS" });
+      const active = getSupportedTabOrThrow(tab);
+      const detected = await sendTabMessage(active.id, "DETECT_FIELDS");
       const built = await sendMessage("BUILD_FILL_PLAN", detected);
       setPlan(built.plan);
-      const out = await chrome.tabs.sendMessage(tab.id, { type: "EXECUTE_FILL", payload: { plan: built.plan } });
+      const out = await sendTabMessage(active.id, "EXECUTE_FILL", { plan: built.plan });
       setStatus(`Filled ${out.result.filled}, failed ${out.result.failed}, review ${out.result.review}. You submit.`);
       await refreshHistory();
       await refreshQueue();
     } catch (e) {
-      setError(String(e));
+      setError(normalizeTabMessagingError(e).message);
     } finally {
       setBusy(false);
     }
   }
 
-  const queuePreview = queue?.items.slice(0, 8) ?? [];
+  const queuePreview = (queue?.items ?? []).filter((i) => i.status === "pending").slice(0, 8);
 
   return (
     <div className="wrap">
@@ -181,12 +209,12 @@ export function PopupApp() {
           <div className="stat"><b>{counts.failed}</b><span>Failed</span></div>
         </div>
         <div className="list queue-list">
-          {queuePreview.length === 0 && <div className="item">No queue yet. Click Build Queue.</div>}
+          {queuePreview.length === 0 && <div className="item">No pending internships. Click Build Queue.</div>}
           {queuePreview.map((item) => (
             <div key={item.id} className={`item queue-item ${item.id === queue?.activeItemId ? "active" : ""}`}>
               <div>
                 <b>{item.role || "Internship"}</b>
-                <div className="muted">{item.company || item.source} · {item.status}</div>
+                <div className="muted">{queueCompanyLabel(item)} · pending</div>
               </div>
               <button className="mini" onClick={() => openItem(item)} disabled={busy}>Open</button>
             </div>
