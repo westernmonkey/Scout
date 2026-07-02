@@ -1,5 +1,6 @@
 import type { RawQueueCandidate } from "@shared/types";
 import { normalizeUrl } from "@shared/queue";
+import { inferCompanyFromUrl, isTargetCompany, resolveTargetCompany } from "./target-companies";
 
 const RADAR_API = "http://127.0.0.1:8400/api/jobs?status=matched";
 
@@ -12,6 +13,16 @@ const HEALTH_HINTS = /health|medic|pharma|clinic|hospital|patient|biotech|biomed
 const US_HINT = /remote|united states|usa|u\.s\.|,\s*[a-z]{2}\b|new york|san francisco|boston|chicago|austin|seattle|madison/i;
 const NON_US = /canada|united kingdom|india|singapore|germany|france|australia/i;
 const INTERN_HINT = /intern|co-?op|coop|new grad|entry level/i;
+
+export interface SourceFetchStats {
+  scanned: number;
+  kept: number;
+}
+
+export interface SourceFetchResult {
+  candidates: RawQueueCandidate[];
+  stats: SourceFetchStats;
+}
 
 interface RadarJob {
   title?: string;
@@ -30,12 +41,29 @@ interface SimplifyListing {
   is_visible?: boolean;
 }
 
-export async function fetchRadarCandidates(): Promise<RawQueueCandidate[]> {
+function withResolvedCompany(candidate: RawQueueCandidate): RawQueueCandidate {
+  const resolved = resolveTargetCompany(candidate);
+  if (!resolved) return candidate;
+  return {
+    ...candidate,
+    company: candidate.company.trim() ? candidate.company : resolved.name,
+  };
+}
+
+function filterTargetCandidates(candidates: RawQueueCandidate[]): SourceFetchResult {
+  const filtered = candidates.filter((c) => isTargetCompany(c)).map(withResolvedCompany);
+  return {
+    candidates: filtered,
+    stats: { scanned: candidates.length, kept: filtered.length },
+  };
+}
+
+export async function fetchRadarCandidates(): Promise<SourceFetchResult> {
   try {
     const res = await fetch(RADAR_API);
-    if (!res.ok) return [];
+    if (!res.ok) return { candidates: [], stats: { scanned: 0, kept: 0 } };
     const jobs = (await res.json()) as RadarJob[];
-    return jobs
+    const raw = jobs
       .filter((j) => j.url)
       .map((j) => ({
         source: "radar" as const,
@@ -43,8 +71,9 @@ export async function fetchRadarCandidates(): Promise<RawQueueCandidate[]> {
         role: j.title || "",
         url: normalizeUrl(j.url!),
       }));
+    return filterTargetCandidates(raw);
   } catch {
-    return [];
+    return { candidates: [], stats: { scanned: 0, kept: 0 } };
   }
 }
 
@@ -55,8 +84,8 @@ function simplifyIsUs(locations: string[] | undefined): boolean {
   return US_HINT.test(joined) || !NON_US.test(joined);
 }
 
-export async function fetchSimplifyCandidates(): Promise<RawQueueCandidate[]> {
-  const out: RawQueueCandidate[] = [];
+export async function fetchSimplifyCandidates(): Promise<SourceFetchResult> {
+  const raw: RawQueueCandidate[] = [];
   const seen = new Set<string>();
 
   for (const feed of SIMPLIFY_FEEDS) {
@@ -74,33 +103,63 @@ export async function fetchSimplifyCandidates(): Promise<RawQueueCandidate[]> {
         const url = d.url ? normalizeUrl(d.url) : "";
         if (!url || seen.has(url)) continue;
         seen.add(url);
-        out.push({ source: "simplify", company, role: title, url });
+        raw.push({ source: "simplify", company, role: title, url });
       }
     } catch {
       continue;
     }
   }
-  return out;
+  return filterTargetCandidates(raw);
 }
 
-export async function fetchManualCandidates(storedUrls: string[]): Promise<RawQueueCandidate[]> {
-  return storedUrls.map((url) => ({
-    source: "jobright" as const,
-    company: "",
-    role: "",
-    url: normalizeUrl(url),
-  }));
+export async function fetchManualCandidates(storedUrls: string[]): Promise<SourceFetchResult> {
+  const raw = storedUrls.map((url) => {
+    const normalized = normalizeUrl(url);
+    const inferred = inferCompanyFromUrl(normalized);
+    return {
+      source: "jobright" as const,
+      company: inferred,
+      role: "",
+      url: normalized,
+    };
+  });
+  return filterTargetCandidates(raw);
 }
 
-export async function buildAllCandidates(manualUrls: string[]): Promise<{
+export interface BuildCandidatesResult {
   radar: RawQueueCandidate[];
   simplify: RawQueueCandidate[];
   manual: RawQueueCandidate[];
-}> {
-  const [radar, simplify] = await Promise.all([
+  filterStats: {
+    radar: SourceFetchStats;
+    simplify: SourceFetchStats;
+    manual: SourceFetchStats;
+    totalScanned: number;
+    totalKept: number;
+  };
+}
+
+export async function buildAllCandidates(manualUrls: string[]): Promise<BuildCandidatesResult> {
+  const [radarResult, simplifyResult] = await Promise.all([
     fetchRadarCandidates(),
     fetchSimplifyCandidates(),
   ]);
-  const manual = await fetchManualCandidates(manualUrls);
-  return { radar, simplify, manual };
+  const manualResult = await fetchManualCandidates(manualUrls);
+
+  const filterStats = {
+    radar: radarResult.stats,
+    simplify: simplifyResult.stats,
+    manual: manualResult.stats,
+    totalScanned:
+      radarResult.stats.scanned + simplifyResult.stats.scanned + manualResult.stats.scanned,
+    totalKept:
+      radarResult.stats.kept + simplifyResult.stats.kept + manualResult.stats.kept,
+  };
+
+  return {
+    radar: radarResult.candidates,
+    simplify: simplifyResult.candidates,
+    manual: manualResult.candidates,
+    filterStats,
+  };
 }

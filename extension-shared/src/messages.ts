@@ -101,6 +101,13 @@ export interface BuildQueueResponse {
   queue: QueueState;
   added: number;
   sources: { radar: number; simplify: number; manual: number };
+  filterStats?: {
+    radar: { scanned: number; kept: number };
+    simplify: { scanned: number; kept: number };
+    manual: { scanned: number; kept: number };
+    totalScanned: number;
+    totalKept: number;
+  };
 }
 
 export interface GetQueueResponse {

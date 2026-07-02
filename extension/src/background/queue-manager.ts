@@ -13,9 +13,16 @@ export async function buildQueueFromSources(): Promise<{
   queue: QueueState;
   added: number;
   sources: { radar: number; simplify: number; manual: number };
+  filterStats: {
+    radar: { scanned: number; kept: number };
+    simplify: { scanned: number; kept: number };
+    manual: { scanned: number; kept: number };
+    totalScanned: number;
+    totalKept: number;
+  };
 }> {
   const manualUrls = await getManualUrls();
-  const { radar, simplify, manual } = await buildAllCandidates(manualUrls);
+  const { radar, simplify, manual, filterStats } = await buildAllCandidates(manualUrls);
   const merged = mergeQueueCandidates(radar, simplify, manual);
   const existing = await getQueue();
   const doneUrls = new Set(
@@ -35,6 +42,7 @@ export async function buildQueueFromSources(): Promise<{
     queue,
     added: items.length,
     sources: { radar: radar.length, simplify: simplify.length, manual: manual.length },
+    filterStats,
   };
 }
 

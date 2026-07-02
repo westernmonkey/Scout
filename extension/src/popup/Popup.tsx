@@ -79,7 +79,10 @@ export function PopupApp() {
         failed: out.queue.items.filter((i) => i.status === "failed").length,
         total: out.queue.items.length,
       });
-      setStatus(`Queue built: ${out.added} internships (Radar ${out.sources.radar}, Simplify ${out.sources.simplify}, Jobright ${out.sources.manual})`);
+      setStatus(
+        `Queue built: ${out.added} internships (Radar ${out.sources.radar}, Simplify ${out.sources.simplify}, Jobright ${out.sources.manual}). `
+        + `Target filter kept ${out.filterStats?.totalKept ?? out.added}/${out.filterStats?.totalScanned ?? out.added} scanned.`,
+      );
     } catch (e) {
       setError(String(e));
     } finally {
