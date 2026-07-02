@@ -1,0 +1,50 @@
+import type { AtsPlatform } from "@shared/types";
+
+export function detectAts(url: string): AtsPlatform {
+  const u = url.toLowerCase();
+  if (u.includes("greenhouse.io") || u.includes("boards.greenhouse")) return "greenhouse";
+  if (u.includes("jobs.lever.co") || u.includes("lever.co")) return "lever";
+  if (u.includes("myworkdayjobs.com") || u.includes("workday.com")) return "workday";
+  if (u.includes("icims.com")) return "icims";
+  if (u.includes("taleo.net")) return "taleo";
+  if (u.includes("smartrecruiters.com")) return "smartrecruiters";
+  if (u.includes("bamboohr.com")) return "bamboohr";
+  if (u.includes("linkedin.com/jobs")) return "linkedin";
+  if (u.includes("indeed.com")) return "indeed";
+  return "generic";
+}
+
+export function extractJobDescription(): string {
+  const selectors = [
+    "[data-qa='job-description']",
+    ".job-description",
+    "#job-description",
+    "[class*='description']",
+    "main article",
+    "main",
+  ];
+  for (const sel of selectors) {
+    const el = document.querySelector(sel);
+    if (el?.textContent && el.textContent.trim().length > 120) {
+      return el.textContent.trim().slice(0, 4000);
+    }
+  }
+  const paragraphs = [...document.querySelectorAll("p")]
+    .map((p) => p.textContent?.trim() || "")
+    .filter((t) => t.length > 40);
+  return paragraphs.slice(0, 8).join("\n").slice(0, 4000);
+}
+
+export function extractCompanyName(): string {
+  const og = document.querySelector("meta[property='og:site_name']")?.getAttribute("content");
+  if (og) return og;
+  const title = document.title || "";
+  const at = title.split("|")[0]?.trim();
+  return at || "Unknown Company";
+}
+
+export function extractRoleTitle(): string {
+  const h1 = document.querySelector("h1")?.textContent?.trim();
+  if (h1) return h1;
+  return document.title.split("|")[0]?.trim() || "Unknown Role";
+}

@@ -1,0 +1,36 @@
+[
+  {
+    "id": "gh-first",
+    "selector": "#first_name",
+    "tag": "input",
+    "inputType": "text",
+    "label": "First Name",
+    "placeholder": "",
+    "autocomplete": "given-name",
+    "section": "Personal",
+    "name": "first_name",
+    "ariaLabel": "",
+    "required": true,
+    "isFile": false,
+    "isTextarea": false,
+    "isSelect": false,
+    "isCustomDropdown": false
+  },
+  {
+    "id": "gh-email",
+    "selector": "#email",
+    "tag": "input",
+    "inputType": "email",
+    "label": "Email",
+    "placeholder": "",
+    "autocomplete": "email",
+    "section": "Personal",
+    "name": "email",
+    "ariaLabel": "",
+    "required": true,
+    "isFile": false,
+    "isTextarea": false,
+    "isSelect": false,
+    "isCustomDropdown": false
+  }
+]
