@@ -91,6 +91,12 @@ function valueAliases(value: string): string[] {
   if (v === "united states" || v.includes("united states")) {
     aliases.push("united states", "united states of america", "usa", "us", "u.s.", "u.s.a.");
   }
+  if (v === "wi" || v === "wisconsin") {
+    aliases.push("wi", "wisconsin", "wis");
+  }
+  if (v === "madison") {
+    aliases.push("madison", "madison wi", "madison, wi");
+  }
   if (v === "18-20" || v === "18 20") {
     aliases.push("18-20", "18 - 20", "18 to 20", "18-24", "under 21");
   }
