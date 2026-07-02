@@ -26,6 +26,10 @@ function tokenOverlap(a: string, b: string): number {
 function valueAliases(value: string): string[] {
   const v = normalize(value);
   const aliases = [v];
+  if (v === "male") aliases.push("man");
+  if (v === "man") aliases.push("male");
+  if (v === "female") aliases.push("woman");
+  if (v === "woman") aliases.push("female");
   if (["yes", "true", "y"].includes(v)) {
     aliases.push("authorized", "i am authorized", "eligible", "legally authorized");
   }
@@ -217,7 +221,10 @@ async function fillCustomDropdown(el: Element, value: string): Promise<boolean> 
   }
 
   const option = pickBestOption(candidates, (n) => n.textContent || "", value);
-  if (!option) return false;
+  if (!option) {
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    return false;
+  }
   const optionEl = option as HTMLElement;
   optionEl.scrollIntoView({ block: "nearest", behavior: "instant" });
   optionEl.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));

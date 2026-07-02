@@ -27,7 +27,7 @@ const PROFILE_SEED = {
     raceEthnicity: "Asian",
     veteranStatus: "I am not a protected veteran",
     disabilityStatus: "No, I do not have a disability",
-    gender: "",
+    gender: "Man",
     pronouns: "",
   },
   education: [
