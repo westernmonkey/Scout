@@ -151,14 +151,17 @@ function parseWorkExperienceIndex(field: DetectedField, signals: string): number
     /employment\s*(\d+)/i,
     /workexperience[^0-9]{0,6}(\d+)/i,
     /experience[^0-9]{0,6}(\d+)/i,
+    /job\s*(\d+)/i,
+    /position\s*(\d+)/i,
     /\[(\d+)\]/,
     /_(\d+)_/,
+    /(\d+)\s*$/,
   ];
   for (const re of patterns) {
     const m = blobs.match(re);
     if (!m?.[1]) continue;
     const n = Number(m[1]);
-    if (Number.isFinite(n) && n > 0) return n - 1;
+    if (Number.isFinite(n) && n > 0 && n <= 10) return n - 1;
   }
   return null;
 }
@@ -176,10 +179,11 @@ function formatMonthYear(date: string): string {
 function matchWorkExperienceField(field: DetectedField, profile: UserProfile, signals: string): MatchedField | null {
   if (!profile.workHistory.length) return null;
   const s = normalize(signals);
-  const looksLikeWorkExp = /work experience|employment|current(ly)? work here|job title|role description|company|from|to/.test(s);
+  const section = normalize(field.section || "");
+  const looksLikeWorkExp = /work experience|employment|my experience|job history/.test(s) || /work experience|employment|my experience/.test(section);
   if (!looksLikeWorkExp) return null;
 
-  const idx = parseWorkExperienceIndex(field, signals);
+  const idx = parseWorkExperienceIndex(field, signals) ?? parseWorkExperienceIndex(field, section);
   const fallbackIndex = idx != null && profile.workHistory[idx] ? idx : 0;
   const entry = profile.workHistory[fallbackIndex];
   if (!entry) return null;
@@ -187,16 +191,15 @@ function matchWorkExperienceField(field: DetectedField, profile: UserProfile, si
   const label = normalize([field.label, field.ariaLabel, field.placeholder, field.name].join(" "));
   let value = "";
 
-  if (/job title|title/.test(label)) value = entry.title;
-  else if (/company|employer|organization/.test(label)) value = entry.company;
-  else if (/role description|description|responsibilit/.test(label)) value = entry.description;
-  else if (/from|start/.test(label)) value = formatMonthYear(entry.startDate);
-  else if (/\bto\b|end/.test(label)) value = entry.current ? "" : formatMonthYear(entry.endDate);
-  else if (/currently work here|current employer|present role/.test(label)) value = entry.current ? "Yes" : "No";
-  else if (/location|city/.test(label)) value = "";
+  if (/job title|position title|\btitle\b/.test(label) && !/currently/.test(label)) value = entry.title;
+  else if (/company|employer|organization|company name/.test(label)) value = entry.company;
+  else if (/role description|description|responsibilities|duties/.test(label)) value = entry.description;
+  else if (/\bfrom\b|start date|start/.test(label) && !/location/.test(label)) value = formatMonthYear(entry.startDate);
+  else if (/\bto\b(?! work)|end date|end/.test(label)) value = entry.current ? "" : formatMonthYear(entry.endDate);
+  else if (/currently work here|current(ly)? work|i work here|present/.test(label)) value = entry.current ? "Yes" : "No";
+  else if (/location|work location/.test(label)) value = entry.location || "Madison";
 
-  if (!value && value !== "") return null;
-  if (!value && !/currently work here|current employer|present role/.test(label)) return null;
+  if (!value && !/currently work here|current(ly)? work|i work here|present/.test(label)) return null;
 
   return {
     field,
