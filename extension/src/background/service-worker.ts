@@ -4,6 +4,7 @@ import type { FillPlan } from "@shared/types";
 import {
   exportProfileJson,
   getApplicationLog,
+  getLearnedPatterns,
   getProfile,
   getQueue,
   getQueueCounts,
@@ -67,7 +68,8 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
                   return chrome.tabs.sendMessage(tabId, { type: "DETECT_FIELDS", payload: message.payload });
                 })();
           const profile = await getProfile();
-          const { matched, unmatched, review } = buildMatches(detected.fields, profile);
+          const learnedPatterns = await getLearnedPatterns();
+          const { matched, unmatched, review } = buildMatches(detected.fields, profile, learnedPatterns);
           const plan: FillPlan = {
             ats: detected.ats,
             matched,

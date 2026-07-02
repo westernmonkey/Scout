@@ -8,6 +8,40 @@ const APP_LOG_KEY = "applicationLog";
 const TELEMETRY_KEY = "telemetry";
 const QUEUE_KEY = "internshipQueue";
 const MANUAL_URLS_KEY = "manualJobrightUrls";
+const LEARNED_PATTERNS_KEY = "learnedFillPatterns";
+
+export interface LearnedPattern {
+  questionPattern: string;
+  answerValue: string;
+  fieldType: "text" | "select" | "checkbox" | "radio";
+  confidence: number;
+  source: "vision-learned" | "manual";
+  learnedAt: string;
+}
+
+export async function getLearnedPatterns(): Promise<LearnedPattern[]> {
+  const data = await chrome.storage.local.get(LEARNED_PATTERNS_KEY);
+  return (data[LEARNED_PATTERNS_KEY] as LearnedPattern[]) ?? [];
+}
+
+export async function addLearnedPatterns(patterns: LearnedPattern[]): Promise<LearnedPattern[]> {
+  const existing = await getLearnedPatterns();
+  const merged = [...existing];
+  for (const p of patterns) {
+    const idx = merged.findIndex((e) => e.questionPattern === p.questionPattern);
+    if (idx >= 0) {
+      merged[idx] = p;
+    } else {
+      merged.push(p);
+    }
+  }
+  await chrome.storage.local.set({ [LEARNED_PATTERNS_KEY]: merged.slice(-200) });
+  return merged;
+}
+
+export async function clearLearnedPatterns(): Promise<void> {
+  await chrome.storage.local.remove(LEARNED_PATTERNS_KEY);
+}
 
 const PROFILE_SEED = {
   personal: {

@@ -4,6 +4,53 @@ import type { DetectedField, FillBucket, MatchedField } from "./types.js";
 const CONFIDENCE_AUTOFILL = 0.72;
 const CONFIDENCE_REVIEW = 0.45;
 
+export interface LearnedPattern {
+  questionPattern: string;
+  answerValue: string;
+  fieldType: "text" | "select" | "checkbox" | "radio";
+  confidence: number;
+  source: "vision-learned" | "manual";
+  learnedAt: string;
+}
+
+function matchLearnedPattern(field: DetectedField, patterns: LearnedPattern[]): MatchedField | null {
+  if (!patterns.length) return null;
+
+  const signals = [field.label, field.ariaLabel, field.placeholder, field.name, field.section]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+
+  for (const pattern of patterns) {
+    try {
+      const re = new RegExp(pattern.questionPattern, "i");
+      if (re.test(signals)) {
+        return {
+          field,
+          profileKey: "custom",
+          value: pattern.answerValue,
+          confidence: pattern.confidence,
+          bucket: "autofill",
+          reason: `learned pattern: ${pattern.questionPattern.slice(0, 30)}`,
+        };
+      }
+    } catch {
+      if (signals.includes(pattern.questionPattern.toLowerCase())) {
+        return {
+          field,
+          profileKey: "custom",
+          value: pattern.answerValue,
+          confidence: pattern.confidence,
+          bucket: "autofill",
+          reason: `learned pattern (text): ${pattern.questionPattern.slice(0, 30)}`,
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
 function normalize(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
 }
@@ -313,7 +360,11 @@ export function matchField(field: DetectedField, profile: UserProfile): MatchedF
   };
 }
 
-export function buildMatches(fields: DetectedField[], profile: UserProfile): {
+export function buildMatches(
+  fields: DetectedField[],
+  profile: UserProfile,
+  learnedPatterns: LearnedPattern[] = [],
+): {
   matched: MatchedField[];
   unmatched: DetectedField[];
   review: MatchedField[];
@@ -323,6 +374,13 @@ export function buildMatches(fields: DetectedField[], profile: UserProfile): {
   const matchedIds = new Set<string>();
 
   for (const field of fields) {
+    const learned = matchLearnedPattern(field, learnedPatterns);
+    if (learned) {
+      matchedIds.add(field.id);
+      matched.push(learned);
+      continue;
+    }
+
     const m = matchField(field, profile);
     if (!m) continue;
     matchedIds.add(field.id);

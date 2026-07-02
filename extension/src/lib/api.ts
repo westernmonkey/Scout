@@ -31,3 +31,55 @@ export async function parseResume(file: File): Promise<{
   if (!res.ok) throw new Error(`parse-resume failed: ${res.status}`);
   return res.json();
 }
+
+export interface LearnedPatternResult {
+  questionPattern: string;
+  answerValue: string;
+  fieldType: "text" | "select" | "checkbox" | "radio";
+  confidence: number;
+  source: "vision-learned";
+  learnedAt: string;
+}
+
+export interface LearnResult {
+  fields: Array<{
+    label: string;
+    type: string;
+    currentValue: string;
+    suggestedValue: string;
+    reason: string;
+  }>;
+  patterns: LearnedPatternResult[];
+}
+
+export async function learnFromScreenshot(
+  screenshot: File,
+  profileSummary: string,
+  failedFields?: string[],
+): Promise<LearnResult> {
+  const form = new FormData();
+  form.append("screenshot", screenshot);
+  form.append("profileSummary", profileSummary);
+  if (failedFields?.length) {
+    form.append("failedFields", JSON.stringify(failedFields));
+  }
+  const res = await fetch(`${backendUrl()}/learn-screenshot`, { method: "POST", body: form });
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`learn-screenshot failed: ${res.status} ${err}`);
+  }
+  return res.json();
+}
+
+export async function learnFromText(description: string, profileSummary: string): Promise<LearnResult> {
+  const res = await fetch(`${backendUrl()}/learn-text`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ description, profileSummary }),
+  });
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`learn-text failed: ${res.status} ${err}`);
+  }
+  return res.json();
+}

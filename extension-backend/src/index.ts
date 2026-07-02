@@ -4,6 +4,7 @@ import multer from "multer";
 import { getCachedAnswer, setCachedAnswer } from "./cache.js";
 import { suggestAnswer } from "./llm-proxy.js";
 import { parseResumeBuffer } from "./resume-parser.js";
+import { analyzeScreenshot, analyzeTextDescription } from "./vision-learn.js";
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
@@ -47,6 +48,37 @@ app.post("/parse-resume", upload.single("resume"), async (req, res) => {
   }
   const parsed = await parseResumeBuffer(req.file.buffer, req.file.originalname);
   res.json(parsed);
+});
+
+app.post("/learn-screenshot", upload.single("screenshot"), async (req, res) => {
+  try {
+    if (!req.file) {
+      res.status(400).json({ error: "screenshot file required" });
+      return;
+    }
+    const imageBase64 = req.file.buffer.toString("base64");
+    const profileSummary = req.body?.profileSummary || "";
+    const failedFields = req.body?.failedFields ? JSON.parse(req.body.failedFields) : [];
+
+    const result = await analyzeScreenshot(imageBase64, { profileSummary, failedFields });
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ error: String(e) });
+  }
+});
+
+app.post("/learn-text", async (req, res) => {
+  try {
+    const { description, profileSummary } = req.body ?? {};
+    if (!description) {
+      res.status(400).json({ error: "description required" });
+      return;
+    }
+    const result = await analyzeTextDescription(description, { profileSummary: profileSummary || "" });
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ error: String(e) });
+  }
 });
 
 app.listen(PORT, () => {

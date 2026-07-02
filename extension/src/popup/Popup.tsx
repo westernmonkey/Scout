@@ -3,6 +3,8 @@ import type { FillPlan } from "@shared/types";
 import type { ApplicationLogEntry } from "@shared/messages";
 import type { QueueItem, QueueState } from "@shared/types";
 import { sendMessage, sendTabMessage } from "../lib/messaging";
+import { learnFromScreenshot, learnFromText } from "../lib/api";
+import { addLearnedPatterns, getProfile } from "../lib/storage";
 import mascotUrl from "./mascot.svg";
 
 export function PopupApp() {
@@ -15,6 +17,9 @@ export function PopupApp() {
   const [counts, setCounts] = useState({ pending: 0, opened: 0, filled: 0, skipped: 0, failed: 0, total: 0 });
   const [pasteText, setPasteText] = useState("");
   const [showPaste, setShowPaste] = useState(false);
+  const [showLearn, setShowLearn] = useState(false);
+  const [learnText, setLearnText] = useState("");
+  const [learnFile, setLearnFile] = useState<File | null>(null);
 
   function getSupportedTabOrThrow(tab?: chrome.tabs.Tab): { id: number } {
     if (!tab?.id) throw new Error("No active tab found. Open a job application tab and try again.");
@@ -179,6 +184,40 @@ export function PopupApp() {
     }
   }
 
+  async function handleLearn() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setStatus("");
+    try {
+      const profile = await getProfile();
+      const profileSummary = `Name: ${profile.personal.firstName} ${profile.personal.lastName}, Gender: ${profile.eeo?.gender || "Not specified"}, Race: ${profile.eeo?.race || "Not specified"}, Veteran: ${profile.eeo?.veteranStatus || "Not specified"}, Disability: ${profile.eeo?.disabilityStatus || "Not specified"}, Work Auth: ${profile.workAuthorization?.authorized || "Not specified"}`;
+
+      let result;
+      if (learnFile) {
+        result = await learnFromScreenshot(learnFile, profileSummary);
+      } else if (learnText.trim()) {
+        result = await learnFromText(learnText, profileSummary);
+      } else {
+        throw new Error("Provide a description or screenshot");
+      }
+
+      if (result.patterns.length === 0) {
+        setStatus("No new patterns detected. Try providing more detail.");
+      } else {
+        await addLearnedPatterns(result.patterns);
+        setStatus(`Learned ${result.patterns.length} new pattern(s). Future fills will use these.`);
+        setLearnText("");
+        setLearnFile(null);
+        setShowLearn(false);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const queuePreview = (queue?.items ?? []).filter((i) => i.status === "pending").slice(0, 8);
 
   return (
@@ -236,6 +275,41 @@ export function PopupApp() {
           <button className="primary" onClick={fill} disabled={busy}>Start Fill</button>
           <button onClick={() => chrome.runtime.openOptionsPage()}>Profile</button>
         </div>
+      </div>
+
+      <div className="section">
+        <div className="section-title">Learn from errors</div>
+        <div className="row">
+          <button onClick={() => setShowLearn((v) => !v)} disabled={busy}>
+            {showLearn ? "Hide Learn" : "Teach Simplify"}
+          </button>
+        </div>
+        {showLearn && (
+          <div className="learn-box">
+            <p>Describe what went wrong or upload a screenshot:</p>
+            <textarea
+              placeholder="e.g. 'Gender dropdown has options Male/Female/Other but it selected wrong one. I'm Male.'"
+              value={learnText}
+              onChange={(e) => setLearnText(e.target.value)}
+            />
+            <div className="row" style={{ marginTop: "8px" }}>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => setLearnFile(e.target.files?.[0] || null)}
+                style={{ fontSize: "12px", flex: 1 }}
+              />
+            </div>
+            <button
+              className="primary"
+              style={{ marginTop: "8px" }}
+              onClick={handleLearn}
+              disabled={busy || (!learnText.trim() && !learnFile)}
+            >
+              Learn patterns
+            </button>
+          </div>
+        )}
       </div>
 
       {plan && (
