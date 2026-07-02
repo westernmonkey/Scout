@@ -9,9 +9,8 @@ const SIMPLIFY_FEEDS = [
   "https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings-offseason.json",
 ];
 
-const HEALTH_HINTS = /health|medic|pharma|clinic|hospital|patient|biotech|biomed|care|dental|medicaid|medicare/i;
-const US_HINT = /remote|united states|usa|u\.s\.|,\s*[a-z]{2}\b|new york|san francisco|boston|chicago|austin|seattle|madison/i;
-const NON_US = /canada|united kingdom|india|singapore|germany|france|australia/i;
+const US_HINT = /remote|united states|usa|u\.s\.|,\s*[a-z]{2}\b|new york|san francisco|boston|chicago|austin|seattle|madison|overland park|san diego/i;
+const NON_US = /canada|united kingdom|india|singapore|germany|france|australia|\buk\b|britain|ontario|quebec|british columbia|vancouver, bc|markham, on|germany|yeovil|crawley|bracknell|solihull|neukirchen|gloucester, uk/i;
 const INTERN_HINT = /intern|co-?op|coop|new grad|entry level/i;
 
 export interface SourceFetchStats {
@@ -87,6 +86,7 @@ function simplifyIsUs(locations: string[] | undefined): boolean {
 export async function fetchSimplifyCandidates(): Promise<SourceFetchResult> {
   const raw: RawQueueCandidate[] = [];
   const seen = new Set<string>();
+  let scanned = 0;
 
   for (const feed of SIMPLIFY_FEEDS) {
     try {
@@ -94,14 +94,15 @@ export async function fetchSimplifyCandidates(): Promise<SourceFetchResult> {
       if (!res.ok) continue;
       const listings = (await res.json()) as SimplifyListing[];
       for (const d of listings) {
-        if (d.active === false || d.is_visible === false) continue;
+        if (d.is_visible === false) continue;
         const title = d.title || "";
         const company = d.company_name || "";
-        if (!INTERN_HINT.test(title)) continue;
-        if (!HEALTH_HINT.test(`${company} ${title}`)) continue;
-        if (!simplifyIsUs(d.locations)) continue;
         const url = d.url ? normalizeUrl(d.url) : "";
         if (!url || seen.has(url)) continue;
+        if (!INTERN_HINT.test(title)) continue;
+        scanned++;
+        if (!isTargetCompany({ company, url })) continue;
+        if (!simplifyIsUs(d.locations)) continue;
         seen.add(url);
         raw.push({ source: "simplify", company, role: title, url });
       }
@@ -109,7 +110,10 @@ export async function fetchSimplifyCandidates(): Promise<SourceFetchResult> {
       continue;
     }
   }
-  return filterTargetCandidates(raw);
+  return {
+    candidates: raw.map(withResolvedCompany),
+    stats: { scanned, kept: raw.length },
+  };
 }
 
 export async function fetchManualCandidates(storedUrls: string[]): Promise<SourceFetchResult> {
