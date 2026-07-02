@@ -82,15 +82,27 @@ function labelForInput(input: HTMLInputElement): string {
     ? document.querySelector(`label[for="${CSS.escape(input.id)}"]`)?.textContent
     : "";
   const parent = input.closest("label")?.textContent || "";
+  const parentText = input.parentElement?.textContent || "";
+  const nextElText = input.nextElementSibling?.textContent || "";
+  const siblingText = input.nextSibling?.textContent || "";
   const aria = input.getAttribute("aria-label") || "";
+  const itemRow = input.closest("li, [role='option'], .option, [data-automation-id*='option'], [data-automation-id*='promptOption']");
+  const itemText = itemRow?.textContent || "";
   const nearby = input.closest("[role='group'], fieldset, .form-group, [data-automation-id*='field']")
     ?.querySelector("legend, [data-automation-id*='label'], label")?.textContent || "";
-  return [explicit, parent, aria, nearby, input.value, input.name].filter(Boolean).join(" ").trim();
+  return [explicit, parent, parentText, nextElText, siblingText, itemText, aria, nearby, input.value, input.name]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
 }
 
 function shouldCheckCheckbox(input: HTMLInputElement, value: string): boolean {
   const label = normalize(labelForInput(input));
   if (/terms|conditions|privacy|consent|acknowledge|certify/.test(label)) return true;
+  if (/ethnicity|race|ethnic/.test(label) && /asian/.test(normalize(value))) {
+    if (/asian/.test(label)) return true;
+    if (/american indian|alaska|black|african|hawaiian|pacific|two or more|white|decline/.test(label)) return false;
+  }
 
   const yn = yesNoValue(value);
   const score = optionScore(label, value);

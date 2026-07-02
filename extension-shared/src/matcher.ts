@@ -58,6 +58,7 @@ function inferDropdownAnswer(signals: string, profile: UserProfile): string | nu
 
   if (/terms|conditions|privacy policy|consent|certify|acknowledge/.test(s)) return "Yes";
   if (/hispanic|latino/.test(s)) return "No";
+  if (/race|ethnicity|ethnic/.test(s)) return profile.eeo.raceEthnicity || "Asian";
   if (/18\s+years|age\s+or\s+older|at\s+least\s+18/.test(s)) return "Yes";
   if (/former\s+employee|employee\s+of|worked\s+for|family\s+member|relative|conflict\s+of\s+interest/.test(s)) return "No";
   if (/sponsor|sponsorship|visa/.test(s)) return yesNoFromProfileValue(profile.workAuthorization.requiresSponsorship) === "Yes" ? "Yes" : "No";
