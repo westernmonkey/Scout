@@ -1,0 +1,55 @@
+{
+  "scannedAt": "2026-07-04T12:07:02.817Z",
+  "filterStats": {
+    "radar": {
+      "scanned": 0,
+      "kept": 0
+    },
+    "simplify": {
+      "scanned": 13425,
+      "kept": 4
+    },
+    "directAts": {
+      "scanned": 557,
+      "kept": 1
+    },
+    "manual": {
+      "scanned": 0,
+      "kept": 0
+    },
+    "totalScanned": 13982,
+    "totalKept": 5
+  },
+  "internships": [
+    {
+      "source": "simplify",
+      "company": "Exact Sciences",
+      "role": "AI Engineer Intern - GenAI - Summer 2026",
+      "url": "https://exactsciences.wd1.myworkdayjobs.com/Exact_Sciences/job/US---WI---Madison/AI-Engineer-Intern---GenAI_R25-10994"
+    },
+    {
+      "source": "simplify",
+      "company": "WellSky",
+      "role": "Software Engineer Intern - Summer 2026",
+      "url": "https://wellsky.wd1.myworkdayjobs.com/WellSkyCareers/job/Overland-Park-KS/Software-Engineer-Intern---Summer-2026_JR4297"
+    },
+    {
+      "source": "simplify",
+      "company": "Exact Sciences",
+      "role": "AI Intern – Co-op Fall 2026",
+      "url": "https://exactsciences.wd1.myworkdayjobs.com/en-CA/Exact_Sciences/job/US---WI---Madison/AI-Intern---Co-op-Fall-2026_R25-11364"
+    },
+    {
+      "source": "simplify",
+      "company": "Exact Sciences",
+      "role": "Software Engineer Intern",
+      "url": "https://exactsciences.wd1.myworkdayjobs.com/en-CA/Exact_Sciences/job/US---CA---San-Diego/Software-Engineer-Intern---Summer-2026_R26-12810"
+    },
+    {
+      "source": "jobright",
+      "company": "Notable Health",
+      "role": "Security Engineer Intern",
+      "url": "https://jobs.ashbyhq.com/notable/453ba7d6-c905-4208-b449-d18bc6759df3"
+    }
+  ]
+}

@@ -1,17 +1,17 @@
 import type { RawQueueCandidate } from "@shared/types";
 import { normalizeUrl } from "@shared/queue";
+import { fetchDirectAtsCandidates } from "./direct-ats-sources";
+import { isInternTitle } from "./intern-title";
 import { inferCompanyFromUrl, isTargetCompany, resolveTargetCompany } from "./target-companies";
 
 const RADAR_API = "http://127.0.0.1:8400/api/jobs?status=matched";
 
 const SIMPLIFY_FEEDS = [
   "https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings.json",
-  "https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings-offseason.json",
 ];
 
-const US_HINT = /remote|united states|usa|u\.s\.|,\s*[a-z]{2}\b|new york|san francisco|boston|chicago|austin|seattle|madison|overland park|san diego/i;
-const NON_US = /canada|united kingdom|india|singapore|germany|france|australia|\buk\b|britain|ontario|quebec|british columbia|vancouver, bc|markham, on|germany|yeovil|crawley|bracknell|solihull|neukirchen|gloucester, uk/i;
-const INTERN_HINT = /intern|co-?op|coop|new grad|entry level/i;
+const US_HINT = /remote|united states|usa|u\.s\.|,\s*[a-z]{2}\b|new york|san francisco|boston|chicago|austin|seattle|madison|overland park|san diego|wisconsin|california|texas|overland park/i;
+const NON_US = /canada|united kingdom|india|singapore|germany|france|australia|\buk\b|britain|ontario|quebec|british columbia|vancouver, bc|markham, on|yeovil|crawley|bracknell|solihull|neukirchen|gloucester, uk/i;
 
 const ATS_HOST_RE = /(myworkdayjobs\.com|greenhouse\.io|lever\.co|smartrecruiters\.com|ashbyhq\.com)$/i;
 const URL_CHECK_TIMEOUT_MS = 7000;
@@ -68,8 +68,37 @@ function isAtsHost(url: string): boolean {
   }
 }
 
+const WORKDAY_URL_RE = /^https?:\/\/([a-z0-9_-]+)\.(wd[0-9]+)\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/]+)\/job\/.*_([A-Z]+[0-9-]+[0-9]+)$/i;
+
+/** Workday returns 200 even for removed jobs, so confirm the requisition ID still exists via the board search API. */
+async function isWorkdayJobAlive(url: string): Promise<boolean | null> {
+  const match = url.match(WORKDAY_URL_RE);
+  if (!match) return null;
+  const [, tenant, wdInstance, site, reqId] = match;
+
+  try {
+    const res = await fetch(
+      `https://${tenant}.${wdInstance}.myworkdayjobs.com/wday/cxs/${tenant}/${site}/jobs`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ appliedFacets: {}, limit: 20, offset: 0, searchText: reqId }),
+      },
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as { jobPostings?: Array<{ bulletFields?: string[] }> };
+    return (data.jobPostings ?? []).some((j) => (j.bulletFields ?? []).includes(reqId!));
+  } catch {
+    return null;
+  }
+}
+
 async function isLikelyReachable(url: string): Promise<boolean> {
   if (!isAtsHost(url)) return true;
+
+  const workdayAlive = await isWorkdayJobAlive(url);
+  if (workdayAlive !== null) return workdayAlive;
+
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), URL_CHECK_TIMEOUT_MS);
 
@@ -111,6 +140,7 @@ export async function fetchRadarCandidates(): Promise<SourceFetchResult> {
     const jobs = (await res.json()) as RadarJob[];
     const raw = jobs
       .filter((j) => j.url)
+      .filter((j) => isInternTitle(j.title || ""))
       .map((j) => ({
         source: "radar" as const,
         company: j.company_name || "",
@@ -141,15 +171,18 @@ export async function fetchSimplifyCandidates(): Promise<SourceFetchResult> {
       if (!res.ok) continue;
       const listings = (await res.json()) as SimplifyListing[];
       for (const d of listings) {
-        if (d.active === false) continue;
         if (d.is_visible === false) continue;
         const title = d.title || "";
         const company = d.company_name || "";
         const url = d.url ? normalizeUrl(d.url) : "";
         if (!url || seen.has(url)) continue;
-        if (!INTERN_HINT.test(title)) continue;
+        if (!isInternTitle(title)) continue;
         scanned++;
-        if (!isTargetCompany({ company, url })) continue;
+        const targetMatch = isTargetCompany({ company, url });
+        if (!targetMatch) continue;
+        if (d.active === false) {
+          // Keep stale target-company listings so users can verify manually.
+        }
         if (!simplifyIsUs(d.locations)) continue;
         seen.add(url);
         raw.push({ source: "simplify", company, role: title, url });
@@ -181,10 +214,12 @@ export async function fetchManualCandidates(storedUrls: string[]): Promise<Sourc
 export interface BuildCandidatesResult {
   radar: RawQueueCandidate[];
   simplify: RawQueueCandidate[];
+  directAts: RawQueueCandidate[];
   manual: RawQueueCandidate[];
   filterStats: {
     radar: SourceFetchStats;
     simplify: SourceFetchStats;
+    directAts: SourceFetchStats;
     manual: SourceFetchStats;
     totalScanned: number;
     totalKept: number;
@@ -192,31 +227,41 @@ export interface BuildCandidatesResult {
 }
 
 export async function buildAllCandidates(manualUrls: string[]): Promise<BuildCandidatesResult> {
-  const [radarFetched, simplifyFetched] = await Promise.all([
+  const [radarFetched, simplifyFetched, directAtsFetched] = await Promise.all([
     fetchRadarCandidates(),
     fetchSimplifyCandidates(),
+    fetchDirectAtsCandidates(),
   ]);
   const manualFetched = await fetchManualCandidates(manualUrls);
 
-  const [radarResult, simplifyResult, manualResult] = await Promise.all([
+  const [radarResult, simplifyResult, directAtsResult, manualResult] = await Promise.all([
     verifySourceResult(radarFetched),
     verifySourceResult(simplifyFetched),
+    verifySourceResult(directAtsFetched),
     verifySourceResult(manualFetched),
   ]);
 
   const filterStats = {
     radar: radarResult.stats,
     simplify: simplifyResult.stats,
+    directAts: directAtsResult.stats,
     manual: manualResult.stats,
     totalScanned:
-      radarResult.stats.scanned + simplifyResult.stats.scanned + manualResult.stats.scanned,
+      radarResult.stats.scanned +
+      simplifyResult.stats.scanned +
+      directAtsResult.stats.scanned +
+      manualResult.stats.scanned,
     totalKept:
-      radarResult.stats.kept + simplifyResult.stats.kept + manualResult.stats.kept,
+      radarResult.stats.kept +
+      simplifyResult.stats.kept +
+      directAtsResult.stats.kept +
+      manualResult.stats.kept,
   };
 
   return {
     radar: radarResult.candidates,
     simplify: simplifyResult.candidates,
+    directAts: directAtsResult.candidates,
     manual: manualResult.candidates,
     filterStats,
   };

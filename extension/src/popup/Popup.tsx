@@ -81,7 +81,7 @@ export function PopupApp() {
       });
       setStatus(
         out.added > 0
-          ? `Queue built: ${out.added} internships (Radar ${out.sources.radar}, Simplify ${out.sources.simplify}, Jobright ${out.sources.manual}). Target filter kept ${out.filterStats?.totalKept ?? out.added}/${out.filterStats?.totalScanned ?? out.added} scanned.`
+          ? `Queue built: ${out.added} internships (Radar ${out.sources.radar}, Simplify ${out.sources.simplify}, ATS ${out.sources.directAts}, Jobright ${out.sources.manual}). Target filter kept ${out.filterStats?.totalKept ?? out.added}/${out.filterStats?.totalScanned ?? out.added} scanned.`
           : `No target-company internships found (scanned ${out.filterStats?.totalScanned ?? 0}). Most targets aren't in Simplify feeds — paste Jobright/Greenhouse URLs for Qventus, Memora, Honey Health, etc.`,
       );
     } catch (e) {
