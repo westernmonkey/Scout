@@ -7,7 +7,7 @@ export const NON_US_TITLE_RE =
 
 /** Exclude pure research / lab / fellowship programs (not product SWE internships). */
 export const RESEARCH_PROGRAM_RE =
-  /\b(research scientist|research intern|ph\.?d intern|doctoral intern|postdoc|post-doc|fellowship program|summer research|university research|lab intern|research program)\b/i;
+  /\b(research scientist|research intern|ph\.?d intern|doctoral intern|postdoc|post-doc|fellowship program|summer research|university research|lab(oratory)? intern|research program|r&d laboratory)\b/i;
 
 export function isInternTitle(title: string): boolean {
   return (

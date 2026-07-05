@@ -28,7 +28,7 @@ export async function buildQueueFromSources(): Promise<{
 }> {
   const manualUrls = await getManualUrls();
   const { radar, feeds, directAts, manual, filterStats } = await buildAllCandidates(manualUrls);
-  const merged = mergeQueueCandidates(radar, feeds, directAts, manual);
+  const merged = mergeQueueCandidates(directAts, feeds, radar, manual);
   const existing = await getQueue();
   const doneUrls = new Set(
     existing.items.filter((i) => ["filled", "skipped"].includes(i.status)).map((i) => i.url),

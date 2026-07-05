@@ -4,11 +4,11 @@ import { fetchDirectAtsCandidates } from "./direct-ats-sources";
 import { isHealthcareCandidate, isUsLocation } from "./healthcare-filter";
 import { isInternTitle } from "./intern-title";
 import { inferCompanyFromUrl, resolveTargetCompany } from "./target-companies";
+import { isJobPostingLive } from "./job-liveness";
 import { fetchAllFeedCandidates, TOP_FEED_SOURCES } from "./source-registry";
 
 const RADAR_API = "http://127.0.0.1:8400/api/jobs?status=matched";
 
-const ATS_HOST_RE = /(myworkdayjobs\.com|greenhouse\.io|lever\.co|smartrecruiters\.com|ashbyhq\.com|workable\.com|icims\.com|bamboohr\.com|ziprecruiter\.com|wellfound\.com)$/i;
 const URL_CHECK_TIMEOUT_MS = 7000;
 
 export interface SourceFetchStats {
@@ -90,8 +90,12 @@ async function isWorkdayJobAlive(url: string): Promise<boolean | null> {
   }
 }
 
-async function isLikelyReachable(url: string): Promise<boolean> {
-  if (!isAtsHost(url)) return true;
+async function isLikelyReachable(url: string, source: RawQueueCandidate["source"]): Promise<boolean> {
+  if (source === "ats") return true;
+  if (/jobright\.ai/i.test(url)) return false;
+
+  const apiLive = await isJobPostingLive(url);
+  if (apiLive !== null) return apiLive;
 
   const workdayAlive = await isWorkdayJobAlive(url);
   if (workdayAlive !== null) return workdayAlive;
@@ -100,10 +104,14 @@ async function isLikelyReachable(url: string): Promise<boolean> {
   const timeout = setTimeout(() => controller.abort(), URL_CHECK_TIMEOUT_MS);
 
   try {
-    const res = await fetch(url, { method: "HEAD", redirect: "follow", signal: controller.signal });
+    const res = await fetch(url, { method: "GET", redirect: "follow", signal: controller.signal });
     if (res.status === 404 || res.status === 410) return false;
     if (res.status >= 500) return false;
-    return true;
+    const body = (await res.text()).slice(0, 8000).toLowerCase();
+    if (/no longer available|position (has )?been filled|job (is )?closed|posting (has )?expired|404 not found/.test(body)) {
+      return false;
+    }
+    return res.ok;
   } catch {
     return false;
   } finally {
@@ -115,7 +123,7 @@ async function verifyReachableCandidates(candidates: RawQueueCandidate[]): Promi
   const checks = await Promise.all(
     candidates.map(async (candidate) => ({
       candidate,
-      ok: await isLikelyReachable(candidate.url),
+      ok: await isLikelyReachable(candidate.url, candidate.source),
     })),
   );
   return checks.filter((c) => c.ok).map((c) => c.candidate);

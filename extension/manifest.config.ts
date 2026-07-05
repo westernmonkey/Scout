@@ -8,6 +8,7 @@ const QUEUE_HOSTS = [
   "http://127.0.0.1:8787/*",
   "http://localhost:8787/*",
   "https://raw.githubusercontent.com/*",
+  "https://jobright.ai/*",
   "https://api.lever.co/*",
   "https://boards-api.greenhouse.io/*",
   "https://api.ashbyhq.com/*",
