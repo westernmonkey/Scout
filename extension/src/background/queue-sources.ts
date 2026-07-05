@@ -57,14 +57,6 @@ function filterTargetCandidates(candidates: RawQueueCandidate[]): SourceFetchRes
   return { candidates: kept, stats: { scanned, kept: kept.length } };
 }
 
-function isAtsHost(url: string): boolean {
-  try {
-    return ATS_HOST_RE.test(new URL(url).hostname.replace(/^www\./, ""));
-  } catch {
-    return false;
-  }
-}
-
 const WORKDAY_URL_RE =
   /^https?:\/\/([a-z0-9_-]+)\.(wd[0-9]+)\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/]+)\/job\/.*_([A-Z]+[0-9-]+[0-9]+)$/i;
 
