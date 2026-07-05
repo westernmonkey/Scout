@@ -100,12 +100,14 @@ export interface GetTelemetryResponse {
 export interface BuildQueueResponse {
   queue: QueueState;
   added: number;
-  sources: { radar: number; simplify: number; directAts: number; manual: number };
+  sources: { radar: number; feeds: number; directAts: number; manual: number };
+  resultsPageUrl?: string;
   filterStats?: {
     radar: { scanned: number; kept: number };
-    simplify: { scanned: number; kept: number };
+    feeds: { scanned: number; kept: number };
     directAts: { scanned: number; kept: number };
     manual: { scanned: number; kept: number };
+    feedBreakdown?: Record<string, { scanned: number; kept: number }>;
     totalScanned: number;
     totalKept: number;
   };

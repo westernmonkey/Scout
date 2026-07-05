@@ -9,27 +9,29 @@ import {
   updateQueueItem,
 } from "../lib/storage";
 
+const RESULTS_PAGE = "src/queue-results/index.html";
+
 export async function buildQueueFromSources(): Promise<{
   queue: QueueState;
   added: number;
-  sources: { radar: number; simplify: number; directAts: number; manual: number };
+  sources: { radar: number; feeds: number; directAts: number; manual: number };
   filterStats: {
     radar: { scanned: number; kept: number };
-    simplify: { scanned: number; kept: number };
+    feeds: { scanned: number; kept: number };
     directAts: { scanned: number; kept: number };
     manual: { scanned: number; kept: number };
+    feedBreakdown: Record<string, { scanned: number; kept: number }>;
     totalScanned: number;
     totalKept: number;
   };
+  resultsPageUrl: string;
 }> {
   const manualUrls = await getManualUrls();
-  const { radar, simplify, directAts, manual, filterStats } = await buildAllCandidates(manualUrls);
-  const merged = mergeQueueCandidates(radar, simplify, [...directAts, ...manual]);
+  const { radar, feeds, directAts, manual, filterStats } = await buildAllCandidates(manualUrls);
+  const merged = mergeQueueCandidates(radar, feeds, directAts, manual);
   const existing = await getQueue();
   const doneUrls = new Set(
-    existing.items
-      .filter((i) => ["filled", "skipped"].includes(i.status))
-      .map((i) => i.url),
+    existing.items.filter((i) => ["filled", "skipped"].includes(i.status)).map((i) => i.url),
   );
   const fresh = merged.filter((c) => !doneUrls.has(c.url));
   const items = toQueueItems(fresh);
@@ -39,16 +41,21 @@ export async function buildQueueFromSources(): Promise<{
     builtAt: new Date().toISOString(),
   };
   await saveQueue(queue);
+
+  const resultsPageUrl = chrome.runtime.getURL(RESULTS_PAGE);
+  await chrome.tabs.create({ url: resultsPageUrl, active: true });
+
   return {
     queue,
     added: items.length,
     sources: {
       radar: radar.length,
-      simplify: simplify.length,
+      feeds: feeds.length,
       directAts: directAts.length,
       manual: manual.length,
     },
     filterStats,
+    resultsPageUrl,
   };
 }
 

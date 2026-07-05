@@ -3,8 +3,6 @@ import type { FillPlan } from "@shared/types";
 import type { ApplicationLogEntry } from "@shared/messages";
 import type { QueueItem, QueueState } from "@shared/types";
 import { sendMessage, sendTabMessage } from "../lib/messaging";
-import { learnFromScreenshot, learnFromText, getLearnQuota } from "../lib/api";
-import { addLearnedPatterns, getProfile } from "../lib/storage";
 import mascotUrl from "./mascot.svg";
 
 export function PopupApp() {
@@ -17,10 +15,6 @@ export function PopupApp() {
   const [counts, setCounts] = useState({ pending: 0, opened: 0, filled: 0, skipped: 0, failed: 0, total: 0 });
   const [pasteText, setPasteText] = useState("");
   const [showPaste, setShowPaste] = useState(false);
-  const [showLearn, setShowLearn] = useState(false);
-  const [learnText, setLearnText] = useState("");
-  const [learnFile, setLearnFile] = useState<File | null>(null);
-  const [learnQuota, setLearnQuota] = useState<{ remaining: number; limit: number } | null>(null);
 
   function getSupportedTabOrThrow(tab?: chrome.tabs.Tab): { id: number } {
     if (!tab?.id) throw new Error("No active tab found. Open a job application tab and try again.");
@@ -81,8 +75,8 @@ export function PopupApp() {
       });
       setStatus(
         out.added > 0
-          ? `Queue built: ${out.added} internships (Radar ${out.sources.radar}, Simplify ${out.sources.simplify}, ATS ${out.sources.directAts}, Jobright ${out.sources.manual}). Target filter kept ${out.filterStats?.totalKept ?? out.added}/${out.filterStats?.totalScanned ?? out.added} scanned.`
-          : `No target-company internships found (scanned ${out.filterStats?.totalScanned ?? 0}). Most targets aren't in Simplify feeds — paste Jobright/Greenhouse URLs for Qventus, Memora, Honey Health, etc.`,
+          ? `Queue built: ${out.added} US healthcare internships. Results page opened.`
+          : `No US healthcare internships found (scanned ${out.filterStats?.totalScanned ?? 0}). Results page opened anyway.`,
       );
     } catch (e) {
       setError(String(e));
@@ -100,7 +94,7 @@ export function PopupApp() {
       await refreshQueue();
       setPasteText("");
       setShowPaste(false);
-      setStatus(`Added ${out.added} Jobright URL(s) and rebuilt queue.`);
+      setStatus(`Added ${out.added} URL(s) and rebuilt queue.`);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -139,8 +133,7 @@ export function PopupApp() {
   async function skipActive() {
     setBusy(true); setError("");
     try {
-      const out = await sendMessage("SKIP_QUEUE_ITEM", { itemId: queue?.activeItemId ?? undefined });
-      setQueue(out.queue);
+      await sendMessage("SKIP_QUEUE_ITEM", { itemId: queue?.activeItemId ?? undefined });
       await refreshQueue();
       setStatus("Skipped current item.");
     } catch (e) {
@@ -189,45 +182,7 @@ export function PopupApp() {
     }
   }
 
-  async function openExtensionsPage() {
-    await chrome.tabs.create({ url: "chrome://extensions" });
-  }
-
-  async function handleLearn() {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    setStatus("");
-    try {
-      const profile = await getProfile();
-      const profileSummary = `Name: ${profile.personal.firstName} ${profile.personal.lastName}, Gender: ${profile.eeo?.gender || "Not specified"}, Race: ${profile.eeo?.race || "Not specified"}, Veteran: ${profile.eeo?.veteranStatus || "Not specified"}, Disability: ${profile.eeo?.disabilityStatus || "Not specified"}, Work Auth: ${profile.workAuthorization?.authorized || "Not specified"}`;
-
-      let result;
-      if (learnFile) {
-        result = await learnFromScreenshot(learnFile, profileSummary);
-      } else if (learnText.trim()) {
-        result = await learnFromText(learnText, profileSummary);
-      } else {
-        throw new Error("Provide a description or screenshot");
-      }
-
-      if (result.patterns.length === 0) {
-        setStatus("No new patterns detected. Try providing more detail.");
-      } else {
-        await addLearnedPatterns(result.patterns);
-        setStatus(`Learned ${result.patterns.length} new pattern(s). Future fills will use these.`);
-        setLearnText("");
-        setLearnFile(null);
-        try { setLearnQuota(await getLearnQuota()); } catch {}
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const queuePreview = (queue?.items ?? []).filter((i) => i.status === "pending" || i.status === "opened").slice(0, 10);
+  const queuePreview = (queue?.items ?? []).filter((i) => i.status === "pending" || i.status === "opened").slice(0, 6);
 
   return (
     <div className="wrap">
@@ -235,19 +190,19 @@ export function PopupApp() {
         <img src={mascotUrl} className="brand-mascot" alt="Simplify mascot" />
         <h1>Simplify Clone</h1>
       </div>
-      <div className="sub">Build queue → Open next → Start Fill. You click Submit.</div>
+      <div className="sub">Build queue → open results page → Apply → Scan + Start Fill.</div>
 
       <div className="section">
         <div className="section-title">Internship queue</div>
         <div className="row">
           <button className="primary" onClick={buildQueue} disabled={busy}>Build Queue</button>
-          <button onClick={() => setShowPaste((v) => !v)} disabled={busy}>Paste Jobright URLs</button>
+          <button onClick={() => setShowPaste((v) => !v)} disabled={busy}>Paste URLs</button>
           <button onClick={openNext} disabled={busy || counts.pending === 0}>Open Next</button>
         </div>
         {showPaste && (
           <div className="paste-box">
             <textarea
-              placeholder="Paste Jobright internship URLs (one per line)"
+              placeholder="Paste internship URLs (one per line)"
               value={pasteText}
               onChange={(e) => setPasteText(e.target.value)}
             />
@@ -289,50 +244,7 @@ export function PopupApp() {
           <button className="primary" onClick={scan} disabled={busy}>Scan form</button>
           <button className="primary" onClick={fill} disabled={busy}>Start Fill</button>
           <button onClick={() => chrome.runtime.openOptionsPage()}>Profile</button>
-          <button onClick={openExtensionsPage}>Extensions</button>
         </div>
-      </div>
-
-      <div className="section">
-        <div className="section-title">Learn from errors</div>
-        <div className="row">
-          <button onClick={async () => {
-            const next = !showLearn;
-            setShowLearn(next);
-            if (next) {
-              try { setLearnQuota(await getLearnQuota()); } catch {}
-            }
-          }} disabled={busy}>
-            {showLearn ? "Hide Learn" : "Teach Simplify"}
-          </button>
-          {learnQuota && <span className="muted" style={{ alignSelf: "center" }}>{learnQuota.remaining}/{learnQuota.limit} left today</span>}
-        </div>
-        {showLearn && (
-          <div className="learn-box">
-            <p>Describe what went wrong or upload a screenshot:</p>
-            <textarea
-              placeholder="e.g. 'Gender dropdown has options Male/Female/Other but it selected wrong one. I'm Male.'"
-              value={learnText}
-              onChange={(e) => setLearnText(e.target.value)}
-            />
-            <div className="row" style={{ marginTop: "8px" }}>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => setLearnFile(e.target.files?.[0] || null)}
-                style={{ fontSize: "12px", flex: 1 }}
-              />
-            </div>
-            <button
-              className="primary"
-              style={{ marginTop: "8px" }}
-              onClick={handleLearn}
-              disabled={busy || (!learnText.trim() && !learnFile) || (learnQuota?.remaining === 0)}
-            >
-              Learn patterns {learnQuota?.remaining === 0 ? "(limit reached)" : ""}
-            </button>
-          </div>
-        )}
       </div>
 
       {plan && (

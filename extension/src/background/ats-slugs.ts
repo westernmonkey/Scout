@@ -3,6 +3,11 @@ export interface AtsBoardConfig {
   greenhouse?: string;
   lever?: string;
   ashby?: string;
+  smartrecruiters?: string;
+  workable?: string;
+  wellfound?: string;
+  icims?: { tenant: string };
+  bamboohr?: string;
   workday?: { tenant: string; wdInstance: string; site: string };
 }
 

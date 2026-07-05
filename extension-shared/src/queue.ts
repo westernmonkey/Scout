@@ -12,14 +12,10 @@ export function normalizeUrl(url: string): string {
   }
 }
 
-export function mergeQueueCandidates(
-  radar: RawQueueCandidate[],
-  simplify: RawQueueCandidate[],
-  manual: RawQueueCandidate[],
-): RawQueueCandidate[] {
+export function mergeQueueCandidates(...groups: RawQueueCandidate[][]): RawQueueCandidate[] {
   const seen = new Set<string>();
   const out: RawQueueCandidate[] = [];
-  for (const item of [...radar, ...simplify, ...manual]) {
+  for (const item of groups.flat()) {
     const key = normalizeUrl(item.url);
     if (!key || seen.has(key)) continue;
     seen.add(key);
@@ -38,6 +34,8 @@ export function toQueueItems(candidates: RawQueueCandidate[]): QueueItem[] {
     url: c.url,
     status: "pending" as QueueItemStatus,
     createdAt: now,
+    locations: c.locations?.join(" ; "),
+    sourceFeedUrl: c.sourceFeedUrl,
   }));
 }
 

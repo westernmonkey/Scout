@@ -9,6 +9,15 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   plugins: [react(), crx({ manifest })],
+  build: {
+    rollupOptions: {
+      input: {
+        popup: path.resolve(root, "src/popup/index.html"),
+        options: path.resolve(root, "src/options/index.html"),
+        queueResults: path.resolve(root, "src/queue-results/index.html"),
+      },
+    },
+  },
   resolve: {
     alias: {
       "@shared": path.resolve(root, "../extension-shared/src"),

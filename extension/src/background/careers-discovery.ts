@@ -26,17 +26,25 @@ export async function discoverBoardFromCareersPage(
   return null;
 }
 
+const CAREERS_FETCH_TIMEOUT_MS = 3000;
+
 async function scrapeCareersUrl(url: string): Promise<AtsBoardConfig | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), CAREERS_FETCH_TIMEOUT_MS);
+
   try {
     const res = await fetch(url, {
       headers: { Accept: "text/html", "User-Agent": "SimplifyClone/1.0" },
       redirect: "follow",
+      signal: controller.signal,
     });
     if (!res.ok) return null;
     const html = await res.text();
     return parseAtsLinksFromHtml(html);
   } catch {
     return null;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 

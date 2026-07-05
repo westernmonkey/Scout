@@ -70,7 +70,15 @@ export interface SuggestAnswerResponse {
   questionHash: string;
 }
 
-export type QueueSource = "radar" | "simplify" | "jobright";
+export type QueueSource =
+  | "radar"
+  | "simplify"
+  | "speedyapply"
+  | "speedyapply-ai"
+  | "jobright-feed"
+  | "ziprecruiter"
+  | "ats"
+  | "jobright";
 
 export type QueueItemStatus = "pending" | "opened" | "filled" | "skipped" | "failed";
 
@@ -84,6 +92,8 @@ export interface QueueItem {
   createdAt: string;
   openedAt?: string;
   tabId?: number;
+  locations?: string;
+  sourceFeedUrl?: string;
 }
 
 export interface QueueState {
@@ -97,4 +107,6 @@ export interface RawQueueCandidate {
   company: string;
   role: string;
   url: string;
+  locations?: string[];
+  sourceFeedUrl?: string;
 }

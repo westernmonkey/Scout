@@ -8,6 +8,17 @@ const QUEUE_HOSTS = [
   "http://127.0.0.1:8787/*",
   "http://localhost:8787/*",
   "https://raw.githubusercontent.com/*",
+  "https://api.lever.co/*",
+  "https://boards-api.greenhouse.io/*",
+  "https://api.ashbyhq.com/*",
+  "https://api.smartrecruiters.com/*",
+  "https://*.myworkdayjobs.com/*",
+  "https://apply.workable.com/*",
+  "https://*.bamboohr.com/*",
+  "https://wellfound.com/*",
+  "https://*.icims.com/*",
+  "https://www.ziprecruiter.com/*",
+  "https://ziprecruiter.com/*",
 ];
 
 export default defineManifest({

@@ -1,19 +1,14 @@
 import type { RawQueueCandidate } from "@shared/types";
 import { normalizeUrl } from "@shared/queue";
 import { fetchDirectAtsCandidates } from "./direct-ats-sources";
+import { isHealthcareCandidate, isUsLocation } from "./healthcare-filter";
 import { isInternTitle } from "./intern-title";
-import { inferCompanyFromUrl, isTargetCompany, resolveTargetCompany } from "./target-companies";
+import { inferCompanyFromUrl, resolveTargetCompany } from "./target-companies";
+import { fetchAllFeedCandidates, TOP_FEED_SOURCES } from "./source-registry";
 
 const RADAR_API = "http://127.0.0.1:8400/api/jobs?status=matched";
 
-const SIMPLIFY_FEEDS = [
-  "https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings.json",
-];
-
-const US_HINT = /remote|united states|usa|u\.s\.|,\s*[a-z]{2}\b|new york|san francisco|boston|chicago|austin|seattle|madison|overland park|san diego|wisconsin|california|texas|overland park/i;
-const NON_US = /canada|united kingdom|india|singapore|germany|france|australia|\buk\b|britain|ontario|quebec|british columbia|vancouver, bc|markham, on|yeovil|crawley|bracknell|solihull|neukirchen|gloucester, uk/i;
-
-const ATS_HOST_RE = /(myworkdayjobs\.com|greenhouse\.io|lever\.co|smartrecruiters\.com|ashbyhq\.com)$/i;
+const ATS_HOST_RE = /(myworkdayjobs\.com|greenhouse\.io|lever\.co|smartrecruiters\.com|ashbyhq\.com|workable\.com|icims\.com|bamboohr\.com|ziprecruiter\.com|wellfound\.com)$/i;
 const URL_CHECK_TIMEOUT_MS = 7000;
 
 export interface SourceFetchStats {
@@ -33,16 +28,6 @@ interface RadarJob {
   location?: string;
 }
 
-interface SimplifyListing {
-  id?: string;
-  company_name?: string;
-  title?: string;
-  url?: string;
-  locations?: string[];
-  active?: boolean;
-  is_visible?: boolean;
-}
-
 function withResolvedCompany(candidate: RawQueueCandidate): RawQueueCandidate {
   const resolved = resolveTargetCompany(candidate);
   if (!resolved) return candidate;
@@ -52,12 +37,24 @@ function withResolvedCompany(candidate: RawQueueCandidate): RawQueueCandidate {
   };
 }
 
+function prefilterCandidates(raw: RawQueueCandidate[]): { kept: RawQueueCandidate[]; scanned: number } {
+  let scanned = 0;
+  const kept: RawQueueCandidate[] = [];
+
+  for (const c of raw) {
+    scanned++;
+    if (!isInternTitle(c.role)) continue;
+    if (!isUsLocation(c.locations)) continue;
+    if (!isHealthcareCandidate({ company: c.company, role: c.role, url: c.url })) continue;
+    kept.push(withResolvedCompany(c));
+  }
+
+  return { kept, scanned };
+}
+
 function filterTargetCandidates(candidates: RawQueueCandidate[]): SourceFetchResult {
-  const filtered = candidates.filter((c) => isTargetCompany(c)).map(withResolvedCompany);
-  return {
-    candidates: filtered,
-    stats: { scanned: candidates.length, kept: filtered.length },
-  };
+  const { kept, scanned } = prefilterCandidates(candidates);
+  return { candidates: kept, stats: { scanned, kept: kept.length } };
 }
 
 function isAtsHost(url: string): boolean {
@@ -68,9 +65,9 @@ function isAtsHost(url: string): boolean {
   }
 }
 
-const WORKDAY_URL_RE = /^https?:\/\/([a-z0-9_-]+)\.(wd[0-9]+)\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/]+)\/job\/.*_([A-Z]+[0-9-]+[0-9]+)$/i;
+const WORKDAY_URL_RE =
+  /^https?:\/\/([a-z0-9_-]+)\.(wd[0-9]+)\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/]+)\/job\/.*_([A-Z]+[0-9-]+[0-9]+)$/i;
 
-/** Workday returns 200 even for removed jobs, so confirm the requisition ID still exists via the board search API. */
 async function isWorkdayJobAlive(url: string): Promise<boolean | null> {
   const match = url.match(WORKDAY_URL_RE);
   if (!match) return null;
@@ -115,10 +112,12 @@ async function isLikelyReachable(url: string): Promise<boolean> {
 }
 
 async function verifyReachableCandidates(candidates: RawQueueCandidate[]): Promise<RawQueueCandidate[]> {
-  const checks = await Promise.all(candidates.map(async (candidate) => ({
-    candidate,
-    ok: await isLikelyReachable(candidate.url),
-  })));
+  const checks = await Promise.all(
+    candidates.map(async (candidate) => ({
+      candidate,
+      ok: await isLikelyReachable(candidate.url),
+    })),
+  );
   return checks.filter((c) => c.ok).map((c) => c.candidate);
 }
 
@@ -126,10 +125,7 @@ async function verifySourceResult(result: SourceFetchResult): Promise<SourceFetc
   const candidates = await verifyReachableCandidates(result.candidates);
   return {
     candidates,
-    stats: {
-      scanned: result.stats.scanned,
-      kept: candidates.length,
-    },
+    stats: { scanned: result.stats.scanned, kept: candidates.length },
   };
 }
 
@@ -140,12 +136,12 @@ export async function fetchRadarCandidates(): Promise<SourceFetchResult> {
     const jobs = (await res.json()) as RadarJob[];
     const raw = jobs
       .filter((j) => j.url)
-      .filter((j) => isInternTitle(j.title || ""))
       .map((j) => ({
         source: "radar" as const,
         company: j.company_name || "",
         role: j.title || "",
         url: normalizeUrl(j.url!),
+        locations: j.location ? [j.location] : undefined,
       }));
     return filterTargetCandidates(raw);
   } catch {
@@ -153,47 +149,33 @@ export async function fetchRadarCandidates(): Promise<SourceFetchResult> {
   }
 }
 
-function simplifyIsUs(locations: string[] | undefined): boolean {
-  if (!locations?.length) return true;
-  const joined = locations.join(" ; ");
-  if (NON_US.test(joined)) return false;
-  return US_HINT.test(joined) || !NON_US.test(joined);
-}
-
-export async function fetchSimplifyCandidates(): Promise<SourceFetchResult> {
-  const raw: RawQueueCandidate[] = [];
+export async function fetchFeedCandidates(): Promise<
+  SourceFetchResult & { feedBreakdown: Record<string, SourceFetchStats> }
+> {
+  const { bySource } = await fetchAllFeedCandidates();
+  const feedBreakdown: Record<string, SourceFetchStats> = {};
+  const keptAll: RawQueueCandidate[] = [];
   const seen = new Set<string>();
-  let scanned = 0;
 
-  for (const feed of SIMPLIFY_FEEDS) {
-    try {
-      const res = await fetch(feed);
-      if (!res.ok) continue;
-      const listings = (await res.json()) as SimplifyListing[];
-      for (const d of listings) {
-        if (d.is_visible === false) continue;
-        const title = d.title || "";
-        const company = d.company_name || "";
-        const url = d.url ? normalizeUrl(d.url) : "";
-        if (!url || seen.has(url)) continue;
-        if (!isInternTitle(title)) continue;
-        scanned++;
-        const targetMatch = isTargetCompany({ company, url });
-        if (!targetMatch) continue;
-        if (d.active === false) {
-          // Keep stale target-company listings so users can verify manually.
-        }
-        if (!simplifyIsUs(d.locations)) continue;
-        seen.add(url);
-        raw.push({ source: "simplify", company, role: title, url });
-      }
-    } catch {
-      continue;
+  for (const source of TOP_FEED_SOURCES) {
+    const raw = bySource[source.id] ?? [];
+    const { kept, scanned } = prefilterCandidates(raw);
+    feedBreakdown[source.id] = { scanned, kept: kept.length };
+    for (const candidate of kept) {
+      const key = normalizeUrl(candidate.url);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      keptAll.push({ ...candidate, url: key });
     }
   }
+
   return {
-    candidates: raw.map(withResolvedCompany),
-    stats: { scanned, kept: raw.length },
+    candidates: keptAll,
+    stats: {
+      scanned: Object.values(feedBreakdown).reduce((sum, s) => sum + s.scanned, 0),
+      kept: keptAll.length,
+    },
+    feedBreakdown,
   };
 }
 
@@ -213,54 +195,62 @@ export async function fetchManualCandidates(storedUrls: string[]): Promise<Sourc
 
 export interface BuildCandidatesResult {
   radar: RawQueueCandidate[];
-  simplify: RawQueueCandidate[];
+  feeds: RawQueueCandidate[];
   directAts: RawQueueCandidate[];
   manual: RawQueueCandidate[];
   filterStats: {
     radar: SourceFetchStats;
-    simplify: SourceFetchStats;
+    feeds: SourceFetchStats;
     directAts: SourceFetchStats;
     manual: SourceFetchStats;
+    feedBreakdown: Record<string, SourceFetchStats>;
     totalScanned: number;
     totalKept: number;
   };
 }
 
 export async function buildAllCandidates(manualUrls: string[]): Promise<BuildCandidatesResult> {
-  const [radarFetched, simplifyFetched, directAtsFetched] = await Promise.all([
+  const [radarFetched, feedsFetched, directAtsFetched] = await Promise.all([
     fetchRadarCandidates(),
-    fetchSimplifyCandidates(),
+    fetchFeedCandidates(),
     fetchDirectAtsCandidates(),
   ]);
   const manualFetched = await fetchManualCandidates(manualUrls);
 
-  const [radarResult, simplifyResult, directAtsResult, manualResult] = await Promise.all([
+  const [radarResult, feedsResult, directAtsResult, manualResult] = await Promise.all([
     verifySourceResult(radarFetched),
-    verifySourceResult(simplifyFetched),
-    verifySourceResult(directAtsFetched),
+    verifySourceResult(feedsFetched),
+    (async () => {
+      const filtered = prefilterCandidates(directAtsFetched.candidates);
+      return verifySourceResult({
+        candidates: filtered.kept,
+        stats: { scanned: directAtsFetched.stats.scanned, kept: filtered.kept.length },
+      });
+    })(),
     verifySourceResult(manualFetched),
   ]);
 
   const filterStats = {
     radar: radarResult.stats,
-    simplify: simplifyResult.stats,
+    feeds: feedsResult.stats,
     directAts: directAtsResult.stats,
     manual: manualResult.stats,
+    feedBreakdown: feedsFetched.feedBreakdown,
     totalScanned:
       radarResult.stats.scanned +
-      simplifyResult.stats.scanned +
+      feedsResult.stats.scanned +
       directAtsResult.stats.scanned +
       manualResult.stats.scanned,
     totalKept:
       radarResult.stats.kept +
-      simplifyResult.stats.kept +
+      feedsResult.stats.kept +
       directAtsResult.stats.kept +
       manualResult.stats.kept,
   };
 
   return {
     radar: radarResult.candidates,
-    simplify: simplifyResult.candidates,
+    feeds: feedsResult.candidates,
     directAts: directAtsResult.candidates,
     manual: manualResult.candidates,
     filterStats,

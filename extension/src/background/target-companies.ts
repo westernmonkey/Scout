@@ -76,6 +76,46 @@ export const TARGET_COMPANIES: TargetCompany[] = [
   { name: "Galileo Health", nameAliases: ["galileo health", "galileohealth"], domains: ["galileohealth.com"] },
   { name: "Privia Health", nameAliases: ["privia health", "priviahealth"], domains: ["priviahealth.com"] },
   { name: "Doctronic", nameAliases: ["doctronic"], domains: ["doctronic.ai"] },
+  // Ambient / documentation AI
+  { name: "Abridge", nameAliases: ["abridge"], domains: ["abridge.com"] },
+  { name: "Ambience Healthcare", nameAliases: ["ambience healthcare", "ambiencehealthcare"], domains: ["ambiencehealthcare.com"] },
+  { name: "Suki AI", nameAliases: ["suki ai", "suki"], domains: ["suki.ai"] },
+  { name: "DeepScribe", nameAliases: ["deepscribe"], domains: ["deepscribe.ai"] },
+  { name: "Freed", nameAliases: ["freed", "getfreed"], domains: ["getfreed.ai"] },
+  { name: "Hippocratic AI", nameAliases: ["hippocratic ai", "hippocraticai"], domains: ["hippocraticai.com"] },
+  // Imaging / pathology / oncology
+  { name: "Tempus", nameAliases: ["tempus"], domains: ["tempus.com"] },
+  { name: "Flatiron Health", nameAliases: ["flatiron health", "flatironhealth"], domains: ["flatironhealth.com"] },
+  { name: "PathAI", nameAliases: ["pathai"], domains: ["pathai.com"] },
+  { name: "Viz.ai", nameAliases: ["viz ai", "vizai"], domains: ["viz.ai"] },
+  { name: "Aidoc", nameAliases: ["aidoc"], domains: ["aidoc.com"] },
+  { name: "Rad AI", nameAliases: ["rad ai", "radai"], domains: ["radai.com"] },
+  { name: "Color Health", nameAliases: ["color health", "color"], domains: ["color.com"] },
+  { name: "Veracyte", nameAliases: ["veracyte"], domains: ["veracyte.com"] },
+  { name: "Guardant Health", nameAliases: ["guardant health", "guardanthealth"], domains: ["guardanthealth.com"] },
+  { name: "Natera", nameAliases: ["natera"], domains: ["natera.com"] },
+  { name: "Dexcom", nameAliases: ["dexcom"], domains: ["dexcom.com"] },
+  { name: "Insulet", nameAliases: ["insulet"], domains: ["insulet.com"] },
+  { name: "Illumina", nameAliases: ["illumina"], domains: ["illumina.com"] },
+  { name: "Abbott", nameAliases: ["abbott"], domains: ["abbott.com"] },
+  { name: "Medtronic", nameAliases: ["medtronic"], domains: ["medtronic.com"] },
+  // RCM / prior auth
+  { name: "Cohere Health", nameAliases: ["cohere health", "coherehealth"], domains: ["coherehealth.com"] },
+  { name: "Waystar", nameAliases: ["waystar"], domains: ["waystar.com"] },
+  // YC healthcare (expanded)
+  { name: "Prosper Health", nameAliases: ["prosper health", "prosper"], domains: ["prosper.ai"] },
+  { name: "Plena Health", nameAliases: ["plena health", "plenahealth"], domains: ["plenahealth.ai"] },
+  { name: "Contour Health", nameAliases: ["contour health", "contour"], domains: ["contour.health"] },
+  { name: "OpenEvidence", nameAliases: ["openevidence"], domains: ["openevidence.com"] },
+  { name: "Regard", nameAliases: ["regard"], domains: ["regard.com"] },
+  { name: "Navina", nameAliases: ["navina"], domains: ["navina.ai"] },
+  { name: "Glass Health", nameAliases: ["glass health", "glass"], domains: ["glass.health"] },
+  // Big tech health orgs
+  { name: "Google Health", nameAliases: ["google health", "google"], domains: ["google.com", "careers.google.com"] },
+  { name: "Meta", nameAliases: ["meta", "facebook"], domains: ["meta.com", "metacareers.com"] },
+  { name: "NVIDIA", nameAliases: ["nvidia"], domains: ["nvidia.com"] },
+  { name: "Microsoft", nameAliases: ["microsoft"], domains: ["microsoft.com", "careers.microsoft.com"] },
+  { name: "Amazon", nameAliases: ["amazon", "aws"], domains: ["amazon.jobs", "amazon.com"] },
 ];
 
 function normalizeText(text: string): string {
