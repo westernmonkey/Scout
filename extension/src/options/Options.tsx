@@ -169,7 +169,10 @@ export function OptionsApp() {
               <button onClick={() => setProfile({ ...profile, education: profile.education.filter((_, j) => j !== i) })}>Remove</button>
             </div>
           ))}
-          <button onClick={() => setProfile({ ...profile, education: [...profile.education, emptyEducation()] })}>Add education</button>
+          <div className="row">
+            <button onClick={() => setProfile({ ...profile, education: [...profile.education, emptyEducation()] })}>Add education</button>
+            <button onClick={() => setProfile({ ...profile, education: [emptyEducation()] })}>Reset to 1 blank entry</button>
+          </div>
         </div>
         <div className="card">
           <h2>Experience</h2>
@@ -191,7 +194,10 @@ export function OptionsApp() {
               <button onClick={() => setProfile({ ...profile, workHistory: profile.workHistory.filter((_, j) => j !== i) })}>Remove</button>
             </div>
           ))}
-          <button onClick={() => setProfile({ ...profile, workHistory: [...profile.workHistory, emptyWork()] })}>Add experience</button>
+          <div className="row">
+            <button onClick={() => setProfile({ ...profile, workHistory: [...profile.workHistory, emptyWork()] })}>Add experience</button>
+            <button onClick={() => setProfile({ ...profile, workHistory: [emptyWork()] })}>Reset to 1 blank entry</button>
+          </div>
         </div>
         <div className="card">
           <h2>Resume</h2>
