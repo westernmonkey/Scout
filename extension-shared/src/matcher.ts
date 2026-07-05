@@ -211,6 +211,74 @@ function matchWorkExperienceField(field: DetectedField, profile: UserProfile, si
   };
 }
 
+function parseEducationIndex(field: DetectedField, signals: string): number | null {
+  const blobs = [signals, field.name, field.label, field.section].filter(Boolean).join(" ");
+  const patterns = [/education\s*(\d+)/i, /school\s*(\d+)/i, /degree\s*(\d+)/i, /\[(\d+)\]/, /_(\d+)_/];
+  for (const re of patterns) {
+    const m = blobs.match(re);
+    if (!m?.[1]) continue;
+    const n = Number(m[1]);
+    if (Number.isFinite(n) && n > 0 && n <= 10) return n - 1;
+  }
+  return null;
+}
+
+function matchEducationField(field: DetectedField, profile: UserProfile, signals: string): MatchedField | null {
+  if (!profile.education.length) return null;
+
+  const label = normalize([field.label, field.ariaLabel, field.placeholder, field.name].join(" "));
+  const section = normalize(field.section || "");
+  const looksLikeEducation =
+    /education|school|university|college|degree|discipline|major|field of study|gpa/.test(label) ||
+    /education/.test(section);
+  if (!looksLikeEducation) return null;
+
+  const idx = parseEducationIndex(field, signals) ?? parseEducationIndex(field, section);
+  const entryIndex = idx != null && profile.education[idx] ? idx : 0;
+  const entry = profile.education[entryIndex];
+  if (!entry) return null;
+
+  let value = "";
+  if (/school|university|college|institution/.test(label)) value = entry.school;
+  else if (/degree/.test(label)) value = entry.degree;
+  else if (/discipline|major|field of study|concentration|area of study/.test(label)) value = entry.major;
+  else if (/gpa/.test(label)) value = entry.gpa;
+  else if (/start/.test(label) && /year/.test(label)) value = yearOf(entry.startDate);
+  else if (/start/.test(label) && /month/.test(label)) value = monthNameOf(entry.startDate);
+  else if (/end|grad(uation)?/.test(label) && /year/.test(label)) value = yearOf(entry.endDate);
+  else if (/end|grad(uation)?/.test(label) && /month/.test(label)) value = monthNameOf(entry.endDate);
+
+  if (!value) return null;
+
+  return {
+    field,
+    profileKey: "education",
+    value,
+    confidence: 0.93,
+    bucket: "autofill",
+    reason: `education mapping (${entryIndex + 1})`,
+  };
+}
+
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+function yearOf(date: string): string {
+  const m = date.trim().match(/(\d{4})/);
+  return m ? m[1]! : "";
+}
+
+function monthNameOf(date: string): string {
+  const iso = date.trim().match(/^\d{4}-(\d{2})/);
+  const slash = date.trim().match(/^(\d{1,2})\//);
+  const mm = iso?.[1] ?? slash?.[1];
+  if (!mm) return "";
+  const idx = Number(mm) - 1;
+  return MONTH_NAMES[idx] ?? "";
+}
+
 const GH_FIELD_NAMES: Record<string, FieldKey> = {
   first_name: "firstName",
   last_name: "lastName",
@@ -277,6 +345,9 @@ export function matchField(field: DetectedField, profile: UserProfile): MatchedF
 
   const workHistoryMatch = matchWorkExperienceField(field, profile, signals);
   if (workHistoryMatch) return workHistoryMatch;
+
+  const educationMatch = matchEducationField(field, profile, signals);
+  if (educationMatch) return educationMatch;
 
   const ghKey = field.name ? GH_FIELD_NAMES[field.name] : undefined;
   if (ghKey) {

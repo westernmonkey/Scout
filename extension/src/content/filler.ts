@@ -261,33 +261,108 @@ async function fillSelect(el: Element, value: string): Promise<boolean> {
   return sel.value === target.value;
 }
 
+function selectOptionByPointer(option: HTMLElement): void {
+  option.scrollIntoView({ block: "nearest", behavior: "instant" });
+  // react-select commits selection on mousedown/pointerdown, NOT click.
+  for (const type of ["pointerover", "pointerenter", "mouseover", "pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+    const isPointer = type.startsWith("pointer");
+    const Ctor = isPointer && typeof PointerEvent !== "undefined" ? PointerEvent : MouseEvent;
+    option.dispatchEvent(new Ctor(type, { bubbles: true, cancelable: true, button: 0 }));
+  }
+}
+
+function optionsForReactSelect(input: HTMLInputElement | null, container: Element | null): HTMLElement[] {
+  const selectors = ".select__option, [class*='select__option'], [role='option'], .select2-results__option";
+
+  // Prefer the listbox this input actually controls (avoids grabbing another dropdown's menu).
+  const listboxId = input?.getAttribute("aria-controls") || input?.getAttribute("aria-owns");
+  if (listboxId) {
+    const listbox = document.getElementById(listboxId);
+    if (listbox) {
+      const scoped = [...listbox.querySelectorAll<HTMLElement>(selectors)];
+      if (scoped.length) return scoped;
+      if (listbox.getAttribute("role") === "option") return [listbox];
+    }
+  }
+
+  // Menu may render inline within the container.
+  const inlineMenu = container?.querySelector(".select__menu, [class*='select__menu']");
+  if (inlineMenu) {
+    const scoped = [...inlineMenu.querySelectorAll<HTMLElement>(selectors)];
+    if (scoped.length) return scoped;
+  }
+
+  // Fallback: any visible menu currently open in the document (portal-rendered).
+  return [...document.querySelectorAll<HTMLElement>(selectors)].filter(
+    (o) => o.textContent?.trim() && o.getClientRects().length > 0,
+  );
+}
+
 async function fillReactSelect(near: Element, value: string): Promise<boolean> {
-  const shell = near.closest(".field, .select-shell, .select__container, [class*='select']") ?? near.parentElement;
-  const control = shell?.querySelector(".select__control, [class*='control']") as HTMLElement | null;
-  if (!control) return false;
-  control.scrollIntoView({ block: "center", behavior: "instant" });
-  control.click();
-  await sleep(jitter(120, 280));
+  const container =
+    near.closest("[class*='select__container'], .select-shell, [class*='react-select'], .field") ??
+    near.parentElement;
+  const control =
+    (container?.querySelector(".select__control, [class*='select__control']") as HTMLElement | null) ??
+    (near.closest(".select__control, [class*='select__control']") as HTMLElement | null);
+  if (!control && !container) return false;
 
-  const comboInput = document.querySelector(
-    ".select__input input, input[aria-autocomplete='list'], div.select__input input",
-  ) as HTMLInputElement | null;
-  if (comboInput) {
-    setNativeValue(comboInput, value);
-    await sleep(jitter(80, 150));
+  const input =
+    (near.tagName === "INPUT" ? (near as HTMLInputElement) : null) ??
+    (container?.querySelector<HTMLInputElement>("input.select__input, .select__input input, input[aria-autocomplete='list']")) ??
+    null;
+
+  (control ?? (near as HTMLElement)).scrollIntoView({ block: "center", behavior: "instant" });
+
+  // Open the menu.
+  (control ?? (near as HTMLElement)).dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+  (control ?? (near as HTMLElement)).click?.();
+  input?.focus();
+  await sleep(jitter(120, 260));
+
+  // Type to filter the option list.
+  if (input) {
+    setNativeValue(input, value);
+    await sleep(jitter(140, 260));
   }
 
-  const options = [...document.querySelectorAll(
-    ".select__option, [class*='select__option'], [role='option'], .select2-results__option",
-  )];
+  let options = optionsForReactSelect(input, container);
+
+  // Punctuation/apostrophe mismatch can filter out everything; retry with a simpler query.
+  if (options.length === 0 && input) {
+    const firstToken = normalize(value).split(" ")[0] ?? "";
+    if (firstToken) {
+      setNativeValue(input, firstToken);
+      await sleep(jitter(140, 240));
+      options = optionsForReactSelect(input, container);
+    }
+  }
+
+  if (options.length === 0) {
+    // Nudge the menu open via keyboard if typing didn't render options.
+    (input ?? control ?? (near as HTMLElement)).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    await sleep(jitter(120, 220));
+    options = optionsForReactSelect(input, container);
+  }
+
   const option = pickBestOption(options, (o) => o.textContent || "", value);
-  if (!option) {
-    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    return false;
+  if (option) {
+    selectOptionByPointer(option as HTMLElement);
+    await sleep(jitter());
+    return true;
   }
-  (option as HTMLElement).click();
-  await sleep(jitter());
-  return true;
+
+  // Keyboard fallback: after typing, react-select highlights the first match; Enter commits it.
+  if (input && options.length > 0) {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    input.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true, cancelable: true }));
+    await sleep(jitter());
+    return true;
+  }
+
+  // Give up cleanly so the menu doesn't stay open and block the page.
+  (input ?? control ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  return false;
 }
 
 async function fillCustomDropdown(el: Element, value: string): Promise<boolean> {
