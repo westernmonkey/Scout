@@ -67,10 +67,11 @@ export function QueueResultsApp() {
     }
   }
 
-  const items = queue?.items ?? [];
-  const pending = items.filter((i) => i.status === "pending").length;
-  const opened = items.filter((i) => i.status === "opened").length;
-  const submitted = items.filter((i) => i.submitted).length;
+  const allItems = queue?.items ?? [];
+  const items = allItems.filter((i) => !i.submitted);
+  const pending = allItems.filter((i) => i.status === "pending" && !i.submitted).length;
+  const opened = allItems.filter((i) => i.status === "opened" && !i.submitted).length;
+  const submitted = allItems.filter((i) => i.submitted).length;
 
   return (
     <div className="page">
@@ -85,7 +86,7 @@ export function QueueResultsApp() {
         </header>
 
         <div className="stats">
-          <div className="stat"><b>{items.length}</b><span>Total</span></div>
+          <div className="stat"><b>{items.length}</b><span>Remaining</span></div>
           <div className="stat"><b>{pending}</b><span>Pending</span></div>
           <div className="stat"><b>{opened}</b><span>Opened</span></div>
           <div className="stat green"><b>{submitted}</b><span>Submitted</span></div>
@@ -104,16 +105,7 @@ export function QueueResultsApp() {
             {items.map((item) => {
               const st = statusLabel(item);
               return (
-                <div key={item.id} className={`card ${item.submitted ? "done" : ""}`}>
-                  <label className="check" title="Mark as submitted">
-                    <input
-                      type="checkbox"
-                      checked={!!item.submitted}
-                      disabled={busyId === item.id}
-                      onChange={() => toggleSubmitted(item)}
-                    />
-                    <span className="box" />
-                  </label>
+                <div key={item.id} className="card">
                   <div className="body">
                     <div className="role">{item.role || "Internship"}</div>
                     <div className="meta">
@@ -126,6 +118,14 @@ export function QueueResultsApp() {
                   </div>
                   <button className="open" onClick={() => openItem(item)} disabled={busyId === item.id}>
                     {item.status === "opened" || item.status === "filled" ? "Reopen" : "Open"}
+                  </button>
+                  <button
+                    className="submit-btn"
+                    onClick={() => toggleSubmitted(item)}
+                    disabled={busyId === item.id}
+                    title="Mark as submitted and remove from list"
+                  >
+                    ✓ Done
                   </button>
                 </div>
               );

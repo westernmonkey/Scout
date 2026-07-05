@@ -65,20 +65,6 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 .card:hover { border-color: #cfe9df; box-shadow: 0 4px 16px rgba(16, 185, 129, 0.06); }
-.card.done { background: var(--green-soft); border-color: #bde9d6; }
-.card.done .role { text-decoration: line-through; color: var(--muted); }
-
-.check { position: relative; display: inline-flex; padding-top: 2px; cursor: pointer; }
-.check input { position: absolute; opacity: 0; width: 22px; height: 22px; margin: 0; cursor: pointer; }
-.check .box {
-  width: 22px; height: 22px; border-radius: 7px; border: 2px solid var(--line);
-  display: inline-block; transition: background 0.12s ease, border-color 0.12s ease;
-}
-.check input:checked + .box {
-  background: var(--green); border-color: var(--green);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E");
-  background-size: 15px; background-repeat: no-repeat; background-position: center;
-}
 
 .body { flex: 1; min-width: 0; }
 .role { font-weight: 700; font-size: 15px; margin-bottom: 5px; }
@@ -93,7 +79,10 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .url { display: block; font-size: 12px; color: #94a39b; text-decoration: none; word-break: break-all; }
 .url:hover { color: var(--green-dark); text-decoration: underline; }
 
-.open { align-self: center; min-width: 82px; }
+.open { align-self: center; min-width: 76px; }
 .open:hover:not(:disabled) { background: var(--green-soft); border-color: var(--green); color: var(--green-dark); }
+
+.submit-btn { align-self: center; min-width: 76px; background: var(--green-soft); color: var(--green-dark); border-color: var(--green); }
+.submit-btn:hover:not(:disabled) { background: var(--green); color: #fff; }
 
 .empty { background: #fff; border: 1px dashed var(--line); border-radius: 14px; padding: 40px 24px; text-align: center; color: var(--muted); }
