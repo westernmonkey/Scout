@@ -95,6 +95,7 @@ export interface QueueItem {
   locations?: string;
   sourceFeedUrl?: string;
   submitted?: boolean;
+  notApplied?: boolean;
 }
 
 export interface QueueState {

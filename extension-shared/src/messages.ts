@@ -137,6 +137,7 @@ export interface UpdateQueueStatusRequest {
   status?: QueueItemStatus;
   tabId?: number;
   submitted?: boolean;
+  notApplied?: boolean;
 }
 
 export interface SkipQueueItemRequest {

@@ -57,10 +57,20 @@ export function QueueResultsApp() {
     }
   }
 
-  async function toggleSubmitted(item: QueueItem) {
+  async function markApplied(item: QueueItem) {
     setBusyId(item.id);
     try {
-      await sendMessage("UPDATE_QUEUE_STATUS", { itemId: item.id, submitted: !item.submitted });
+      await sendMessage("UPDATE_QUEUE_STATUS", { itemId: item.id, submitted: true });
+      await refresh();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function markNotApplied(item: QueueItem) {
+    setBusyId(item.id);
+    try {
+      await sendMessage("UPDATE_QUEUE_STATUS", { itemId: item.id, notApplied: true });
       await refresh();
     } finally {
       setBusyId(null);
@@ -68,10 +78,11 @@ export function QueueResultsApp() {
   }
 
   const allItems = queue?.items ?? [];
-  const items = allItems.filter((i) => !i.submitted);
-  const pending = allItems.filter((i) => i.status === "pending" && !i.submitted).length;
-  const opened = allItems.filter((i) => i.status === "opened" && !i.submitted).length;
-  const submitted = allItems.filter((i) => i.submitted).length;
+  const items = allItems.filter((i) => !i.submitted && !i.notApplied);
+  const pending = items.filter((i) => i.status === "pending").length;
+  const opened = items.filter((i) => i.status === "opened").length;
+  const applied = allItems.filter((i) => i.submitted).length;
+  const skipped = allItems.filter((i) => i.notApplied).length;
 
   return (
     <div className="page">
@@ -89,7 +100,8 @@ export function QueueResultsApp() {
           <div className="stat"><b>{items.length}</b><span>Remaining</span></div>
           <div className="stat"><b>{pending}</b><span>Pending</span></div>
           <div className="stat"><b>{opened}</b><span>Opened</span></div>
-          <div className="stat green"><b>{submitted}</b><span>Submitted</span></div>
+          <div className="stat green"><b>{applied}</b><span>Applied</span></div>
+          <div className="stat muted"><b>{skipped}</b><span>Skipped</span></div>
         </div>
 
         <div className="tabs">
@@ -120,12 +132,20 @@ export function QueueResultsApp() {
                     {item.status === "opened" || item.status === "filled" ? "Reopen" : "Open"}
                   </button>
                   <button
-                    className="submit-btn"
-                    onClick={() => toggleSubmitted(item)}
+                    className="action-btn applied"
+                    onClick={() => markApplied(item)}
                     disabled={busyId === item.id}
-                    title="Mark as submitted and remove from list"
+                    title="Mark as applied"
                   >
-                    ✓ Done
+                    ✓ Applied
+                  </button>
+                  <button
+                    className="action-btn not-applied"
+                    onClick={() => markNotApplied(item)}
+                    disabled={busyId === item.id}
+                    title="Skip this listing"
+                  >
+                    ✗ Not Applied
                   </button>
                 </div>
               );

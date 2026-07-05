@@ -142,11 +142,13 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
             status?: import("@shared/types").QueueItemStatus;
             tabId?: number;
             submitted?: boolean;
+            notApplied?: boolean;
           };
           const patch: Partial<import("@shared/types").QueueItem> = {};
           if (payload.status !== undefined) patch.status = payload.status;
           if (payload.tabId !== undefined) patch.tabId = payload.tabId;
           if (payload.submitted !== undefined) patch.submitted = payload.submitted;
+          if (payload.notApplied !== undefined) patch.notApplied = payload.notApplied;
           const queue = await updateQueueItem(payload.itemId, patch);
           sendResponse({ ok: true, queue });
           return;

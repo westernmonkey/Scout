@@ -42,11 +42,12 @@ button:active:not(:disabled) { transform: translateY(1px); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 .ghost { color: var(--green-dark); }
 
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
 .stat { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; text-align: center; }
 .stat b { display: block; font-size: 26px; font-weight: 800; }
 .stat span { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
 .stat.green b { color: var(--green-dark); }
+.stat.muted b { color: var(--muted); }
 
 .tabs { display: flex; gap: 8px; }
 .tabs button { border-radius: 999px; padding: 8px 18px; }
@@ -82,7 +83,10 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .open { align-self: center; min-width: 76px; }
 .open:hover:not(:disabled) { background: var(--green-soft); border-color: var(--green); color: var(--green-dark); }
 
-.submit-btn { align-self: center; min-width: 76px; background: var(--green-soft); color: var(--green-dark); border-color: var(--green); }
-.submit-btn:hover:not(:disabled) { background: var(--green); color: #fff; }
+.action-btn { align-self: center; min-width: 90px; font-size: 12px; padding: 8px 12px; }
+.action-btn.applied { background: var(--green-soft); color: var(--green-dark); border-color: var(--green); }
+.action-btn.applied:hover:not(:disabled) { background: var(--green); color: #fff; }
+.action-btn.not-applied { background: #fef2f2; color: #b91c1c; border-color: #fca5a5; }
+.action-btn.not-applied:hover:not(:disabled) { background: #fee2e2; border-color: #f87171; }
 
 .empty { background: #fff; border: 1px dashed var(--line); border-radius: 14px; padding: 40px 24px; text-align: center; color: var(--muted); }
