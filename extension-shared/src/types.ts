@@ -94,6 +94,7 @@ export interface QueueItem {
   tabId?: number;
   locations?: string;
   sourceFeedUrl?: string;
+  submitted?: boolean;
 }
 
 export interface QueueState {

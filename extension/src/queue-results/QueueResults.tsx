@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { QueueItem, QueueState } from "@shared/types";
+import type { ApplicationLogEntry } from "@shared/messages";
 import { sendMessage } from "../lib/messaging";
 import mascotUrl from "../popup/mascot.svg";
 import "./results.css";
@@ -8,23 +9,38 @@ function sourceLabel(source: QueueItem["source"]): string {
   const map: Record<QueueItem["source"], string> = {
     radar: "Radar",
     simplify: "Simplify",
-    speedyapply: "SpeedyApply SWE",
+    speedyapply: "SpeedyApply",
     "speedyapply-ai": "SpeedyApply AI",
     "jobright-feed": "Job Feed",
-    ziprecruiter: "ZipRecruiter",
-    ats: "ATS Board",
-    jobright: "Manual URL",
+    ziprecruiter: "Healthcare Feed",
+    ats: "Direct ATS",
+    jobright: "Pasted link",
   };
   return map[source] ?? source;
 }
 
+function statusLabel(item: QueueItem): { text: string; tone: string } {
+  if (item.submitted) return { text: "Submitted", tone: "submitted" };
+  if (item.status === "opened") return { text: "Opened", tone: "opened" };
+  if (item.status === "filled") return { text: "Filled", tone: "opened" };
+  if (item.status === "skipped") return { text: "Skipped", tone: "muted" };
+  if (item.status === "failed") return { text: "Failed", tone: "muted" };
+  return { text: "Pending", tone: "pending" };
+}
+
 export function QueueResultsApp() {
   const [queue, setQueue] = useState<QueueState | null>(null);
+  const [history, setHistory] = useState<ApplicationLogEntry[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [tab, setTab] = useState<"queue" | "history">("queue");
 
   async function refresh() {
-    const out = await sendMessage("GET_QUEUE");
-    setQueue(out.queue);
+    const [q, h] = await Promise.all([
+      sendMessage("GET_QUEUE"),
+      sendMessage("GET_APPLICATION_LOG"),
+    ]);
+    setQueue(q.queue);
+    setHistory(h.entries.slice(0, 30));
   }
 
   useEffect(() => {
@@ -41,58 +57,100 @@ export function QueueResultsApp() {
     }
   }
 
+  async function toggleSubmitted(item: QueueItem) {
+    setBusyId(item.id);
+    try {
+      await sendMessage("UPDATE_QUEUE_STATUS", { itemId: item.id, submitted: !item.submitted });
+      await refresh();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   const items = queue?.items ?? [];
   const pending = items.filter((i) => i.status === "pending").length;
+  const opened = items.filter((i) => i.status === "opened").length;
+  const submitted = items.filter((i) => i.submitted).length;
 
   return (
-    <div className="wrap">
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
-        <img src={mascotUrl} alt="" style={{ width: 32, height: 32, borderRadius: 10 }} />
-        <div>
-          <h1>Internship Queue Results</h1>
-          <div className="sub">Click Apply to open each listing, then use the extension popup to Scan + Start Fill.</div>
-        </div>
-      </div>
-
-      <div className="stats">
-        <div className="stat"><b>{items.length}</b><span>Total</span></div>
-        <div className="stat"><b>{pending}</b><span>Pending</span></div>
-        <div className="stat"><b>{items.filter((i) => i.status === "opened").length}</b><span>Opened</span></div>
-        <div className="stat"><b>{items.filter((i) => i.status === "filled").length}</b><span>Filled</span></div>
-      </div>
-
-      <div className="toolbar">
-        <button onClick={() => refresh()}>Refresh</button>
-      </div>
-
-      <div className="list">
-        {items.length === 0 && <div className="empty">No internships in queue. Run Build Queue from the extension popup.</div>}
-        {items.map((item) => (
-          <div key={item.id} className="row-item">
-            <div>
-              <div className="title">{item.role || "Internship"}</div>
-              <div className="meta">
-                <span className="badge">{sourceLabel(item.source)}</span>
-                {item.company || "Unknown"}
-                {item.locations ? ` · ${item.locations}` : ""}
-                {item.status !== "pending" ? ` · ${item.status}` : ""}
-              </div>
-              {item.sourceFeedUrl && (
-                <div className="meta" style={{ marginTop: 4 }}>
-                  Source: <a className="feed-link" href={item.sourceFeedUrl} target="_blank" rel="noreferrer">{item.sourceFeedUrl}</a>
-                </div>
-              )}
-              <div className="meta" style={{ marginTop: 4, wordBreak: "break-all" }}>{item.url}</div>
-            </div>
-            <button
-              className="primary"
-              onClick={() => openItem(item)}
-              disabled={busyId === item.id || item.status === "opened"}
-            >
-              {item.status === "opened" ? "Opened" : "Apply"}
-            </button>
+    <div className="page">
+      <div className="shell">
+        <header className="hero">
+          <img src={mascotUrl} alt="" className="logo" />
+          <div>
+            <h1>Internship Queue</h1>
+            <p>Open a listing, fill it with the extension, then check it off when you submit.</p>
           </div>
-        ))}
+          <button className="ghost" onClick={() => refresh()}>Refresh</button>
+        </header>
+
+        <div className="stats">
+          <div className="stat"><b>{items.length}</b><span>Total</span></div>
+          <div className="stat"><b>{pending}</b><span>Pending</span></div>
+          <div className="stat"><b>{opened}</b><span>Opened</span></div>
+          <div className="stat green"><b>{submitted}</b><span>Submitted</span></div>
+        </div>
+
+        <div className="tabs">
+          <button className={tab === "queue" ? "on" : ""} onClick={() => setTab("queue")}>Internships</button>
+          <button className={tab === "history" ? "on" : ""} onClick={() => setTab("history")}>Recent sessions</button>
+        </div>
+
+        {tab === "queue" && (
+          <div className="list">
+            {items.length === 0 && (
+              <div className="empty">No internships yet. Run <b>Build queue</b> or paste links from the extension popup.</div>
+            )}
+            {items.map((item) => {
+              const st = statusLabel(item);
+              return (
+                <div key={item.id} className={`card ${item.submitted ? "done" : ""}`}>
+                  <label className="check" title="Mark as submitted">
+                    <input
+                      type="checkbox"
+                      checked={!!item.submitted}
+                      disabled={busyId === item.id}
+                      onChange={() => toggleSubmitted(item)}
+                    />
+                    <span className="box" />
+                  </label>
+                  <div className="body">
+                    <div className="role">{item.role || "Internship"}</div>
+                    <div className="meta">
+                      <span className="badge">{sourceLabel(item.source)}</span>
+                      <span className="company">{item.company || "Unknown"}</span>
+                      {item.locations && <span className="loc">· {item.locations}</span>}
+                      <span className={`state ${st.tone}`}>{st.text}</span>
+                    </div>
+                    <a className="url" href={item.url} target="_blank" rel="noreferrer">{item.url}</a>
+                  </div>
+                  <button className="open" onClick={() => openItem(item)} disabled={busyId === item.id}>
+                    {item.status === "opened" || item.status === "filled" ? "Reopen" : "Open"}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {tab === "history" && (
+          <div className="list">
+            {history.length === 0 && <div className="empty">No fill sessions yet.</div>}
+            {history.map((h) => (
+              <div key={h.id} className="card">
+                <div className="body">
+                  <div className="role">{h.role || "Application"}</div>
+                  <div className="meta">
+                    <span className="company">{h.company || "Unknown"}</span>
+                    <span className={`state ${h.status === "filled" ? "submitted" : "muted"}`}>{h.status}</span>
+                    <span className="loc">· {h.filledCount} filled</span>
+                  </div>
+                  {h.jobUrl && <a className="url" href={h.jobUrl} target="_blank" rel="noreferrer">{h.jobUrl}</a>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

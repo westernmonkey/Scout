@@ -180,6 +180,7 @@ export async function fetchFeedCandidates(): Promise<
 }
 
 export async function fetchManualCandidates(storedUrls: string[]): Promise<SourceFetchResult> {
+  // Pasted direct links are intentional — keep them all, no intern/US/healthcare prefilter.
   const raw = storedUrls.map((url) => {
     const normalized = normalizeUrl(url);
     const inferred = inferCompanyFromUrl(normalized);
@@ -190,7 +191,7 @@ export async function fetchManualCandidates(storedUrls: string[]): Promise<Sourc
       url: normalized,
     };
   });
-  return filterTargetCandidates(raw);
+  return { candidates: raw, stats: { scanned: raw.length, kept: raw.length } };
 }
 
 export interface BuildCandidatesResult {
@@ -227,7 +228,8 @@ export async function buildAllCandidates(manualUrls: string[]): Promise<BuildCan
         stats: { scanned: directAtsFetched.stats.scanned, kept: filtered.kept.length },
       });
     })(),
-    verifySourceResult(manualFetched),
+    // Manual pasted URLs are kept as-is (no liveness drop).
+    Promise.resolve(manualFetched),
   ]);
 
   const filterStats = {

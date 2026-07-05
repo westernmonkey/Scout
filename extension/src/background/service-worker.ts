@@ -137,8 +137,17 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
         }
 
         case "UPDATE_QUEUE_STATUS": {
-          const payload = message.payload as { itemId: string; status: import("@shared/types").QueueItemStatus; tabId?: number };
-          const queue = await updateQueueItem(payload.itemId, { status: payload.status, tabId: payload.tabId });
+          const payload = message.payload as {
+            itemId: string;
+            status?: import("@shared/types").QueueItemStatus;
+            tabId?: number;
+            submitted?: boolean;
+          };
+          const patch: Partial<import("@shared/types").QueueItem> = {};
+          if (payload.status !== undefined) patch.status = payload.status;
+          if (payload.tabId !== undefined) patch.tabId = payload.tabId;
+          if (payload.submitted !== undefined) patch.submitted = payload.submitted;
+          const queue = await updateQueueItem(payload.itemId, patch);
           sendResponse({ ok: true, queue });
           return;
         }

@@ -134,8 +134,9 @@ export interface UpsertManualUrlsResponse {
 
 export interface UpdateQueueStatusRequest {
   itemId: string;
-  status: QueueItemStatus;
+  status?: QueueItemStatus;
   tabId?: number;
+  submitted?: boolean;
 }
 
 export interface SkipQueueItemRequest {
