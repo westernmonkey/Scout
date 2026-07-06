@@ -20,6 +20,10 @@ export const PRODUCT_ROLE_RE =
 export const SWE_ROLE_RE =
   /\b(software engineer|swe|software develop|frontend|front-end|backend|back-end|full stack|fullstack|mobile engineer|ios engineer|android engineer|devops|sre|site reliability|platform engineer|infrastructure engineer|data engineer|ml engineer|machine learning engineer|systems engineer)\b/i;
 
+/** Data / business analyst role signals (deprioritized in queue). */
+export const DATA_ANALYST_RE =
+  /\b(data analyst|business analyst|analytics intern|bi analyst|business intelligence|data science intern|reporting analyst|insights analyst|research analyst)\b/i;
+
 /** Sources that are already healthcare-curated upstream. */
 const HEALTHCARE_FEED_SOURCES = new Set<RawQueueCandidate["source"]>(["ziprecruiter", "speedyapply-ai"]);
 
@@ -50,6 +54,10 @@ export function isSweRole(candidate: { role: string }): boolean {
   return SWE_ROLE_RE.test(candidate.role) && !PRODUCT_ROLE_RE.test(candidate.role);
 }
 
+export function isDataAnalystRole(candidate: { role: string }): boolean {
+  return DATA_ANALYST_RE.test(candidate.role) && !PRODUCT_ROLE_RE.test(candidate.role);
+}
+
 export function isHealthcareCandidate(candidate: {
   company: string;
   role: string;
@@ -64,18 +72,20 @@ export function isHealthcareCandidate(candidate: {
 /**
  * Priority tiers (lower = higher priority):
  * 0: Product @ Healthtech (target companies or healthcare signal)
- * 1: Product from PM feeds (jobright-pm) @ Healthtech
- * 2: Product from PM feeds (anywhere)
+ * 1: PM feed + Healthtech + actual PM role
+ * 2: PM feed + actual PM role
  * 3: Product @ Healthcare feeds (ziprecruiter, speedyapply-ai)
  * 4: SWE @ Healthtech target companies
  * 5: SWE @ Healthcare feeds
  * 6: Product anywhere else
  * 7: SWE @ companies with healthcare signal
- * 8: Everything else (deprioritized)
+ * 8: Other roles
+ * 9: Data analyst roles (deprioritized)
  */
 export function healthcarePriority(candidate: RawQueueCandidate): number {
   const isProduct = isProductRole(candidate);
   const isSwe = isSweRole(candidate);
+  const isDataAnalyst = isDataAnalystRole(candidate);
   const isHealthcareFeed = candidate.source && HEALTHCARE_FEED_SOURCES.has(candidate.source);
   const isPmFeed = candidate.source && PM_FEED_SOURCES.has(candidate.source);
   const isTarget = isTargetCompany(candidate);
@@ -83,8 +93,8 @@ export function healthcarePriority(candidate: RawQueueCandidate): number {
 
   // Product @ Healthtech = top priority
   if (isProduct && (isTarget || hasHealthcare)) return 0;
-  if (isPmFeed && hasHealthcare) return 1;
-  if (isPmFeed) return 2; // PM feed roles get priority even without healthcare
+  if (isPmFeed && isProduct && hasHealthcare) return 1;
+  if (isPmFeed && isProduct) return 2;
   if (isProduct && isHealthcareFeed) return 3;
 
   // SWE @ Healthtech = second tier
@@ -97,7 +107,9 @@ export function healthcarePriority(candidate: RawQueueCandidate): number {
   // SWE with healthcare signal = fourth tier
   if (isSwe && hasHealthcare) return 7;
 
-  // Everything else = lowest priority
+  // Data analyst roles sink to bottom unless at a healthtech target company
+  if (isDataAnalyst && !isTarget) return 9;
+
   return 8;
 }
 
