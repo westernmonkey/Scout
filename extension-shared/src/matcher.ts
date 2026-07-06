@@ -141,6 +141,8 @@ function inferDropdownAnswer(signals: string, profile: UserProfile): string | nu
     }
     return yesNoFromProfileValue(profile.eeo.disabilityStatus) ?? "No";
   }
+  if (/phone device type|device type/.test(s)) return "Mobile";
+  if (/phone country|country phone|country code/.test(s)) return "United States of America";
   return null;
 }
 
@@ -279,6 +281,12 @@ function monthNameOf(date: string): string {
   return MONTH_NAMES[idx] ?? "";
 }
 
+function formatDateForForm(date: Date): string {
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const dd = String(date.getDate()).padStart(2, "0");
+  return `${mm}/${dd}/${date.getFullYear()}`;
+}
+
 const GH_FIELD_NAMES: Record<string, FieldKey> = {
   first_name: "firstName",
   last_name: "lastName",
@@ -323,6 +331,93 @@ function profileValue(profile: UserProfile, key: FieldKey): string {
   return map[key] ?? "";
 }
 
+function matchDateField(field: DetectedField, profile: UserProfile, signals: string): MatchedField | null {
+  const label = normalize([field.label, field.ariaLabel, field.placeholder, field.name].join(" "));
+  const section = normalize(field.section || "");
+  const looksLikeDateInput =
+    field.inputType === "date" ||
+    /mm\s*dd\s*yyyy|yyyy\s*mm\s*dd|date/.test(label) ||
+    /date/.test(field.placeholder.toLowerCase());
+
+  if (!looksLikeDateInput) return null;
+
+  if (/birth|dob|date of birth/.test(label)) {
+    const dob = profile.personal.dateOfBirth;
+    if (!dob) return null;
+    return {
+      field,
+      profileKey: "custom",
+      value: dob,
+      confidence: 0.96,
+      bucket: "autofill",
+      reason: "date of birth field",
+    };
+  }
+
+  if (
+    label === "date" ||
+    /signature date|today|current date/.test(label) ||
+    /self identification|self id|disability|voluntary|government|eeo/.test(section)
+  ) {
+    return {
+      field,
+      profileKey: "custom",
+      value: formatDateForForm(new Date()),
+      confidence: 0.94,
+      bucket: "autofill",
+      reason: "current date field",
+    };
+  }
+
+  return null;
+}
+
+function matchPhoneField(field: DetectedField, profile: UserProfile, signals: string): MatchedField | null {
+  const label = normalize([field.label, field.ariaLabel, field.placeholder, field.name, field.section].join(" "));
+  if (!/phone|mobile|telephone|cell|tel/.test(label)) return null;
+
+  if (/device type|phone type/.test(label)) {
+    return {
+      field,
+      profileKey: "custom",
+      value: "Mobile",
+      confidence: 0.96,
+      bucket: "autofill",
+      reason: "phone device type -> Mobile",
+    };
+  }
+
+  if (/extension/.test(label)) {
+    return null;
+  }
+
+  if (/country code|phone country/.test(label)) {
+    return {
+      field,
+      profileKey: "custom",
+      value: "United States of America",
+      confidence: 0.9,
+      bucket: "autofill",
+      reason: "phone country code",
+    };
+  }
+
+  if (/phone number|mobile number|telephone number|primary phone/.test(label) || (/\bphone\b/.test(label) && !/device|extension|country|type/.test(label))) {
+    const phone = profile.personal.phone;
+    if (!phone) return null;
+    return {
+      field,
+      profileKey: "phone",
+      value: phone,
+      confidence: 0.94,
+      bucket: "autofill",
+      reason: "phone number field",
+    };
+  }
+
+  return null;
+}
+
 export function matchField(field: DetectedField, profile: UserProfile): MatchedField | null {
   if (field.isFile) {
     return {
@@ -349,6 +444,12 @@ export function matchField(field: DetectedField, profile: UserProfile): MatchedF
   const educationMatch = matchEducationField(field, profile, signals);
   if (educationMatch) return educationMatch;
 
+  const dateMatch = matchDateField(field, profile, signals);
+  if (dateMatch) return dateMatch;
+
+  const phoneMatch = matchPhoneField(field, profile, signals);
+  if (phoneMatch) return phoneMatch;
+
   const ghKey = field.name ? GH_FIELD_NAMES[field.name] : undefined;
   if (ghKey) {
     const value = profileValue(profile, ghKey);
@@ -370,6 +471,10 @@ export function matchField(field: DetectedField, profile: UserProfile): MatchedF
 
   for (const def of CANONICAL_FIELDS) {
     if (def.sensitive && !profile.eeo.enabled) continue;
+    if (def.key === "phone") {
+      const lab = normalize(signals);
+      if (/extension|device type|country code|area code/.test(lab)) continue;
+    }
 
     let score = 0;
     for (const label of def.labels) {

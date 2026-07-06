@@ -22,6 +22,8 @@ import {
   skipQueueItem,
   upsertManualUrlText,
 } from "./queue-manager";
+import { backendUrl, checkBackendHealth, parseResumeFromPayload } from "./resume-proxy";
+import { sendTabMessageWithBridge } from "../lib/tab-bridge";
 
 const VERSION = "0.1.0";
 
@@ -65,7 +67,7 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
               ? { fields: payload.fields, ats: payload.ats }
               : await (async () => {
                   const tabId = sender.tab?.id ?? await activeTabId();
-                  return chrome.tabs.sendMessage(tabId, { type: "DETECT_FIELDS", payload: message.payload });
+                  return sendTabMessageWithBridge(tabId, { type: "DETECT_FIELDS", payload: message.payload });
                 })();
           const profile = await getProfile();
           const learnedPatterns = await getLearnedPatterns();
@@ -85,21 +87,21 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
         case "EXECUTE_FILL": {
           const tabId = sender.tab?.id ?? await activeTabId();
           const payload = message.payload as { plan: FillPlan };
-          const out = await chrome.tabs.sendMessage(tabId, { type: "EXECUTE_FILL", payload });
+          const out = await sendTabMessageWithBridge(tabId, { type: "EXECUTE_FILL", payload });
           sendResponse(out);
           return;
         }
 
         case "DETECT_FIELDS": {
           const tabId = sender.tab?.id ?? await activeTabId();
-          const out = await chrome.tabs.sendMessage(tabId, { type: "DETECT_FIELDS", payload: message.payload });
+          const out = await sendTabMessageWithBridge(tabId, { type: "DETECT_FIELDS", payload: message.payload });
           sendResponse(out);
           return;
         }
 
         case "SUGGEST_ANSWER": {
           const tabId = sender.tab?.id ?? await activeTabId();
-          const out = await chrome.tabs.sendMessage(tabId, { type: "SUGGEST_ANSWER", payload: message.payload });
+          const out = await sendTabMessageWithBridge(tabId, { type: "SUGGEST_ANSWER", payload: message.payload });
           sendResponse(out);
           return;
         }
@@ -166,6 +168,19 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
           await syncQueueFromFill(payload.jobUrl, payload.result);
           const queue = await getQueue();
           sendResponse({ ok: true, queue });
+          return;
+        }
+
+        case "PARSE_RESUME": {
+          const payload = message.payload as { fileName: string; base64: string };
+          const parsed = await parseResumeFromPayload(payload.fileName, payload.base64);
+          sendResponse(parsed);
+          return;
+        }
+
+        case "CHECK_BACKEND": {
+          const ok = await checkBackendHealth();
+          sendResponse({ ok, url: backendUrl() });
           return;
         }
 

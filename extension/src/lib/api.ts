@@ -1,7 +1,31 @@
+import { sendMessage } from "./messaging";
+
 const DEFAULT_BACKEND = "http://127.0.0.1:8787";
 
 export function backendUrl(): string {
   return import.meta.env.VITE_BACKEND_URL || DEFAULT_BACKEND;
+}
+
+async function fileToBase64(file: File): Promise<string> {
+  const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
+  return btoa(binary);
+}
+
+export async function parseResume(file: File): Promise<{
+  text: string;
+  skills: string[];
+  education: Array<{ school: string; degree: string; major: string; startDate: string; endDate: string }>;
+  workHistory: Array<{ company: string; title: string; startDate: string; endDate: string; description: string }>;
+}> {
+  const base64 = await fileToBase64(file);
+  return sendMessage("PARSE_RESUME", { fileName: file.name, base64 });
+}
+
+export async function checkBackendHealth(): Promise<{ ok: boolean; url: string }> {
+  return sendMessage("CHECK_BACKEND");
 }
 
 export async function suggestAnswer(input: {
@@ -16,19 +40,6 @@ export async function suggestAnswer(input: {
     body: JSON.stringify(input),
   });
   if (!res.ok) throw new Error(`suggest-answer failed: ${res.status}`);
-  return res.json();
-}
-
-export async function parseResume(file: File): Promise<{
-  text: string;
-  skills: string[];
-  education: Array<{ school: string; degree: string; major: string; startDate: string; endDate: string }>;
-  workHistory: Array<{ company: string; title: string; startDate: string; endDate: string; description: string }>;
-}> {
-  const form = new FormData();
-  form.append("resume", file);
-  const res = await fetch(`${backendUrl()}/parse-resume`, { method: "POST", body: form });
-  if (!res.ok) throw new Error(`parse-resume failed: ${res.status}`);
   return res.json();
 }
 

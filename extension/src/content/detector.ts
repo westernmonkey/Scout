@@ -65,7 +65,7 @@ function selectorFor(el: Element): string {
 
 export function scanDomFields(root: ParentNode = document): DetectedField[] {
   const nodes = root.querySelectorAll(
-    "input:not([type=hidden]):not([type=submit]):not([type=button]), textarea, select, [role='combobox'], [aria-haspopup='listbox'], [contenteditable='true']",
+    "input:not([type=hidden]):not([type=submit]):not([type=button]), textarea, select, [role='combobox'], [aria-haspopup='listbox'], button[aria-haspopup='listbox'], button[data-automation-id*='dropdown'], [contenteditable='true']",
   );
   const out: DetectedField[] = [];
   nodes.forEach((el, idx) => {
@@ -79,7 +79,8 @@ export function scanDomFields(root: ParentNode = document): DetectedField[] {
     const isReactSelect = !!el.closest(".select__container, .select-shell, [class*='react-select']");
     const role = el.getAttribute("role") || "";
     const hasListboxPopup = el.getAttribute("aria-haspopup") === "listbox";
-    const isCustomDropdown = role === "combobox" || isReactSelect || hasListboxPopup;
+    const isWorkdayDropdown = tag === "button" && !!el.getAttribute("data-automation-id")?.includes("dropdown");
+    const isCustomDropdown = role === "combobox" || isReactSelect || hasListboxPopup || isWorkdayDropdown;
     out.push({
       id: stampElement(el),
       selector: selectorFor(el),
@@ -123,6 +124,13 @@ const workdayAdapter: SiteAdapter = {
   platform: "workday",
   matches: (url) => /myworkdayjobs\.com|workday\.com/i.test(url),
   formRoot: () => document.querySelector("[data-automation-id='jobApplicationContainer'], main"),
+  enhance(fields) {
+    return fields.map((f) => {
+      const row = document.querySelector(f.selector)?.closest("[data-automation-id*='formField']");
+      const rowLabel = row?.querySelector("[data-automation-id*='label'], label")?.textContent?.replace(/\*/g, "").trim();
+      return rowLabel && (!f.label || f.label.length < 3) ? { ...f, label: rowLabel } : f;
+    });
+  },
 };
 
 const genericAdapter: SiteAdapter = {

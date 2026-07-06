@@ -21,6 +21,11 @@ function buildPlan(fields: ReturnType<typeof detectFields>["fields"], ats: FillP
 chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
   (async () => {
     try {
+      if (message.type === "PING") {
+        sendResponse({ ok: true, version: "0.1.0" });
+        return;
+      }
+
       if (message.type === "DETECT_FIELDS") {
         const { fields, ats } = detectFields(location.href);
         sendResponse({ fields, ats });

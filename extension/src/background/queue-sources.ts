@@ -2,7 +2,7 @@ import type { RawQueueCandidate } from "@shared/types";
 import { normalizeUrl } from "@shared/queue";
 import { fetchDirectAtsCandidates } from "./direct-ats-sources";
 import { isHealthcareCandidate, isUsLocation } from "./healthcare-filter";
-import { isInternTitle } from "./intern-title";
+import { isInternTitle, isPhdOpening } from "./intern-title";
 import { inferCompanyFromUrl, resolveTargetCompany } from "./target-companies";
 import { isJobPostingLive } from "./job-liveness";
 import { fetchAllFeedCandidates, TOP_FEED_SOURCES } from "./source-registry";
@@ -43,9 +43,10 @@ function prefilterCandidates(raw: RawQueueCandidate[]): { kept: RawQueueCandidat
 
   for (const c of raw) {
     scanned++;
+    if (isPhdOpening(c.role)) continue;
     if (!isInternTitle(c.role)) continue;
     if (!isUsLocation(c.locations)) continue;
-    if (!isHealthcareCandidate({ company: c.company, role: c.role, url: c.url })) continue;
+    if (!isHealthcareCandidate({ company: c.company, role: c.role, url: c.url, source: c.source })) continue;
     kept.push(withResolvedCompany(c));
   }
 

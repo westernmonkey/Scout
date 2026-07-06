@@ -1,7 +1,7 @@
 import type { RawQueueCandidate } from "@shared/types";
 import { ATS_BOARD_SLUGS, type AtsBoardConfig } from "./ats-slugs";
 import { fetchWithTimeout, mapWithConcurrency } from "./fetch-utils";
-import { isInternTitle, NON_US_TITLE_RE } from "./intern-title";
+import { isInternTitle, isPhdOpening, NON_US_TITLE_RE } from "./intern-title";
 import { TARGET_COMPANIES } from "./target-companies";
 
 /** Supported ATS / job-site platforms (top 10). */
@@ -227,6 +227,7 @@ async function fetchBoardJobs(boards: AtsBoardConfig): Promise<AtsJob[]> {
 }
 
 function keepInternJob(job: AtsJob, seen: Set<string>, companyName: string): RawQueueCandidate | null {
+  if (isPhdOpening(job.title)) return null;
   if (!isInternTitle(job.title)) return null;
   if (NON_US_TITLE_RE.test(`${job.title} ${job.location ?? ""}`)) return null;
   if (seen.has(job.url)) return null;

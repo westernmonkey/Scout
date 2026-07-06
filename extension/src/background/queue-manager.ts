@@ -1,6 +1,7 @@
 import { mergeQueueCandidates, nextPendingItem, parseManualUrls, toQueueItems } from "@shared/queue";
 import type { QueueItem, QueueState } from "@shared/types";
 import { buildAllCandidates } from "./queue-sources";
+import { sortByHealthcarePriority } from "./healthcare-filter";
 import {
   getManualUrls,
   getQueue,
@@ -28,7 +29,7 @@ export async function buildQueueFromSources(): Promise<{
 }> {
   const manualUrls = await getManualUrls();
   const { radar, feeds, directAts, manual, filterStats } = await buildAllCandidates(manualUrls);
-  const merged = mergeQueueCandidates(directAts, feeds, radar, manual);
+  const merged = sortByHealthcarePriority(mergeQueueCandidates(directAts, feeds, radar, manual));
   const existing = await getQueue();
   const doneUrls = new Set(
     existing.items.filter((i) => ["filled", "skipped"].includes(i.status)).map((i) => i.url),

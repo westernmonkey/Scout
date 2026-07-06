@@ -19,7 +19,9 @@ export type MessageType =
   | "UPSERT_MANUAL_URLS"
   | "UPDATE_QUEUE_STATUS"
   | "SKIP_QUEUE_ITEM"
-  | "SYNC_QUEUE_FILL";
+  | "SYNC_QUEUE_FILL"
+  | "PARSE_RESUME"
+  | "CHECK_BACKEND";
 
 export interface ExtensionMessage<T = unknown> {
   type: MessageType;
@@ -149,6 +151,23 @@ export interface SyncQueueFillRequest {
   result: { filled: number; failed: number; review: number };
 }
 
+export interface ParseResumeRequest {
+  fileName: string;
+  base64: string;
+}
+
+export interface ParseResumeResponse {
+  text: string;
+  skills: string[];
+  education: Array<{ school: string; degree: string; major: string; startDate: string; endDate: string }>;
+  workHistory: Array<{ company: string; title: string; startDate: string; endDate: string; description: string }>;
+}
+
+export interface CheckBackendResponse {
+  ok: boolean;
+  url: string;
+}
+
 export type MessagePayloadMap = {
   PING: undefined;
   GET_PROFILE: undefined;
@@ -168,6 +187,8 @@ export type MessagePayloadMap = {
   UPDATE_QUEUE_STATUS: UpdateQueueStatusRequest;
   SKIP_QUEUE_ITEM: SkipQueueItemRequest;
   SYNC_QUEUE_FILL: SyncQueueFillRequest;
+  PARSE_RESUME: ParseResumeRequest;
+  CHECK_BACKEND: undefined;
 };
 
 export type MessageResponseMap = {
@@ -189,4 +210,6 @@ export type MessageResponseMap = {
   UPDATE_QUEUE_STATUS: { ok: boolean; queue: QueueState };
   SKIP_QUEUE_ITEM: { ok: boolean; queue: QueueState };
   SYNC_QUEUE_FILL: { ok: boolean; queue: QueueState };
+  PARSE_RESUME: ParseResumeResponse;
+  CHECK_BACKEND: CheckBackendResponse;
 };

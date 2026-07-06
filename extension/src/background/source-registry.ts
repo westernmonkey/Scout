@@ -11,41 +11,8 @@ export interface FeedSourceConfig {
   priority: number;
 }
 
-/** Top 5 upstream internship feeds (priority order). */
+/** Healthcare-first internship feeds (priority order). */
 export const TOP_FEED_SOURCES: FeedSourceConfig[] = [
-  {
-    id: "simplify",
-    name: "SimplifyJobs Summer2026",
-    feedUrl:
-      "https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings.json",
-    format: "simplify-json",
-    queueSource: "simplify",
-    priority: 1,
-  },
-  {
-    id: "speedyapply-swe",
-    name: "SpeedyApply SWE 2026",
-    feedUrl: "https://raw.githubusercontent.com/speedyapply/2026-SWE-College-Jobs/main/README.md",
-    format: "speedyapply-md",
-    queueSource: "speedyapply",
-    priority: 2,
-  },
-  {
-    id: "speedyapply-ai",
-    name: "SpeedyApply AI 2026",
-    feedUrl: "https://raw.githubusercontent.com/speedyapply/2026-AI-College-Jobs/main/README.md",
-    format: "speedyapply-md",
-    queueSource: "speedyapply-ai",
-    priority: 3,
-  },
-  {
-    id: "zapply-internships",
-    name: "Zapply Internships 2026",
-    feedUrl: "https://raw.githubusercontent.com/zapplyjobs/Internships-2026/main/README.md",
-    format: "zapply-md",
-    queueSource: "jobright-feed",
-    priority: 4,
-  },
   {
     id: "zapply-healthcare",
     name: "Zapply Healthcare Jobs 2026",
@@ -53,7 +20,32 @@ export const TOP_FEED_SOURCES: FeedSourceConfig[] = [
       "https://raw.githubusercontent.com/zapplyjobs/New-Grad-Healthcare-Jobs-2026/main/README.md",
     format: "zapply-md",
     queueSource: "ziprecruiter",
-    priority: 5,
+    priority: 1,
+  },
+  {
+    id: "speedyapply-ai",
+    name: "SpeedyApply AI 2026",
+    feedUrl: "https://raw.githubusercontent.com/speedyapply/2026-AI-College-Jobs/main/README.md",
+    format: "speedyapply-md",
+    queueSource: "speedyapply-ai",
+    priority: 2,
+  },
+  {
+    id: "zapply-internships",
+    name: "Zapply Internships 2026",
+    feedUrl: "https://raw.githubusercontent.com/zapplyjobs/Internships-2026/main/README.md",
+    format: "zapply-md",
+    queueSource: "jobright-feed",
+    priority: 3,
+  },
+  {
+    id: "simplify",
+    name: "SimplifyJobs Summer2026",
+    feedUrl:
+      "https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings.json",
+    format: "simplify-json",
+    queueSource: "simplify",
+    priority: 4,
   },
 ];
 

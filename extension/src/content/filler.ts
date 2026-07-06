@@ -100,6 +100,12 @@ function valueAliases(value: string): string[] {
   if (v === "18-20" || v === "18 20") {
     aliases.push("18-20", "18 - 20", "18 to 20", "18-24", "under 21");
   }
+  if (v === "mobile" || v.includes("mobile")) {
+    aliases.push("mobile", "cell", "cell phone", "cellular");
+  }
+  if (v === "landline") {
+    aliases.push("landline", "home phone", "home");
+  }
   return [...new Set(aliases)];
 }
 
@@ -126,6 +132,42 @@ function optionScore(optionText: string, value: string): number {
     }
   }
   return best;
+}
+
+function isPlaceholderOption(text: string): boolean {
+  const t = normalize(text);
+  return !t || t === "select one" || t === "select" || t === "choose one" || t === "please select";
+}
+
+function closeOpenMenus(): void {
+  document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+}
+
+function listboxForTrigger(trigger: HTMLElement): Element | null {
+  const controls = trigger.getAttribute("aria-controls") || trigger.getAttribute("aria-owns");
+  if (controls) {
+    const lb = document.getElementById(controls);
+    if (lb) return lb;
+  }
+  const labelledBy = trigger.getAttribute("aria-labelledby");
+  if (labelledBy) {
+    const lb = document.getElementById(labelledBy);
+    if (lb?.getAttribute("role") === "listbox") return lb;
+  }
+  return trigger.closest("[data-automation-id]")?.querySelector("[role='listbox']")
+    ?? trigger.parentElement?.querySelector("[role='listbox']")
+    ?? null;
+}
+
+function dropdownOptions(trigger: HTMLElement): HTMLElement[] {
+  const selectors = "[role='listbox'] [role='option'], [role='option'], [data-automation-id='menuItem'], [data-automation-id='promptOption'], [data-automation-id='promptLeafNode'], [role='listbox'] li";
+  const listbox = listboxForTrigger(trigger);
+  const root = listbox ?? document;
+  return [...root.querySelectorAll<HTMLElement>(selectors)].filter((n) => {
+    const text = n.textContent?.trim() || "";
+    return text && !isPlaceholderOption(text) && n.getClientRects().length > 0;
+  });
 }
 
 function pickBestOption<T>(items: T[], label: (item: T) => string, value: string): T | null {
@@ -234,6 +276,90 @@ function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: strin
   el.dispatchEvent(new InputEvent("input", { bubbles: true, cancelable: true, inputType: "insertText", data: value }));
   el.dispatchEvent(new Event("change", { bubbles: true }));
   el.dispatchEvent(new Event("blur", { bubbles: true }));
+}
+
+function parseDateValue(value: string): Date | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  const iso = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (iso) {
+    const d = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  const us = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (us) {
+    const d = new Date(Number(us[3]), Number(us[1]) - 1, Number(us[2]));
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function formatDateForInput(date: Date, inputType: string): string {
+  const yyyy = String(date.getFullYear());
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const dd = String(date.getDate()).padStart(2, "0");
+  return inputType === "date" ? `${yyyy}-${mm}-${dd}` : `${mm}/${dd}/${yyyy}`;
+}
+
+function looksLikeDateField(el: Element, value: string): boolean {
+  const input = el as HTMLInputElement;
+  const blob = [
+    input.type,
+    input.placeholder,
+    input.getAttribute("aria-label"),
+    input.getAttribute("name"),
+    input.id,
+    input.closest("[data-automation-id*='formField'], .field, .form-group")?.textContent,
+    value,
+  ].filter(Boolean).join(" ");
+  return /date|mm\s*\/?\s*dd\s*\/?\s*yyyy|yyyy\s*-\s*mm\s*-\s*dd/i.test(blob);
+}
+
+function visibleDatePickerDay(date: Date): HTMLElement | null {
+  const day = String(date.getDate());
+  const candidates = [
+    ...document.querySelectorAll<HTMLElement>(
+      "[role='dialog'] button, [data-automation-id*='calendar'] button, [data-automation-id*='date'] button, .react-datepicker button",
+    ),
+  ].filter((el) => {
+    const text = normalize(el.textContent || "");
+    if (text !== day) return false;
+    if (el.getAttribute("disabled") === "true" || el.hasAttribute("disabled")) return false;
+    return el.getClientRects().length > 0;
+  });
+  return candidates[0] ?? null;
+}
+
+async function fillDate(el: Element, value: string): Promise<boolean> {
+  const input = el as HTMLInputElement;
+  const date = parseDateValue(value);
+  if (!input || !date) return false;
+
+  const formatted = formatDateForInput(date, input.type);
+  input.scrollIntoView({ block: "center", behavior: "instant" });
+  await sleep(jitter(30, 80));
+
+  setNativeValue(input, formatted);
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+  input.dispatchEvent(new KeyboardEvent("keyup", { key: "Tab", bubbles: true }));
+  closeOpenMenus();
+  await sleep(jitter(80, 160));
+
+  if (input.value === formatted || input.value.includes(formatted.slice(0, 5))) return true;
+
+  const button = visibleDatePickerDay(date);
+  if (button) {
+    selectOptionByPointer(button);
+    await sleep(jitter(80, 160));
+    closeOpenMenus();
+    return Boolean(input.value);
+  }
+
+  return false;
 }
 
 async function fillText(el: Element, value: string): Promise<boolean> {
@@ -367,47 +493,43 @@ async function fillReactSelect(near: Element, value: string): Promise<boolean> {
 
 async function fillCustomDropdown(el: Element, value: string): Promise<boolean> {
   if (await fillReactSelect(el, value)) return true;
+
   const html = el as HTMLElement;
   const trigger =
-    (html.closest("[role='combobox'], [aria-haspopup='listbox']") as HTMLElement | null)
-    ?? (html.querySelector("[role='combobox'], [aria-haspopup='listbox']") as HTMLElement | null)
+    (html.closest("[role='combobox'], [aria-haspopup='listbox'], button[data-automation-id*='dropdown']") as HTMLElement | null)
+    ?? (html.querySelector("[role='combobox'], [aria-haspopup='listbox'], button") as HTMLElement | null)
     ?? html;
+
   trigger.scrollIntoView({ block: "center", behavior: "instant" });
   trigger.focus();
   trigger.click();
-  await sleep(jitter(90, 240));
+  await sleep(jitter(120, 280));
 
-  let candidates = [...document.querySelectorAll(
-    "[role='listbox'] [role='option'], [role='option'], [data-automation-id='menuItem'], [data-automation-id='promptOption'], [role='listbox'] li",
-  )].filter((n) => {
-    const h = n as HTMLElement;
-    return !!n.textContent?.trim() && h.getClientRects().length > 0;
-  });
+  let candidates = dropdownOptions(trigger);
 
   if (candidates.length === 0) {
     trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     trigger.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowDown", bubbles: true }));
-    await sleep(jitter(80, 180));
-    candidates = [...document.querySelectorAll(
-      "[role='listbox'] [role='option'], [role='option'], [data-automation-id='menuItem'], [data-automation-id='promptOption'], [role='listbox'] li",
-    )].filter((n) => {
-      const h = n as HTMLElement;
-      return !!n.textContent?.trim() && h.getClientRects().length > 0;
-    });
+    await sleep(jitter(100, 200));
+    candidates = dropdownOptions(trigger);
   }
 
   const option = pickBestOption(candidates, (n) => n.textContent || "", value);
   if (!option) {
-    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    closeOpenMenus();
+    await sleep(jitter(60, 120));
     return false;
   }
-  const optionEl = option as HTMLElement;
-  optionEl.scrollIntoView({ block: "nearest", behavior: "instant" });
-  optionEl.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-  optionEl.click();
-  optionEl.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
-  document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  await sleep(jitter());
+
+  selectOptionByPointer(option);
+  await sleep(jitter(100, 200));
+
+  // Workday: Enter commits keyboard-highlighted option if click didn't stick.
+  trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  trigger.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+  await sleep(jitter(80, 160));
+  closeOpenMenus();
+  await sleep(jitter(60, 120));
   return true;
 }
 
@@ -481,6 +603,10 @@ async function fillOne(m: MatchedField): Promise<{ ok: boolean; message: string 
       const ok = await fillCustomDropdown(el, m.value);
       return { ok, message: ok ? "filled dropdown" : `dropdown option not found for "${m.value}"` };
     }
+    if (m.field.tag === "input" && looksLikeDateField(el, m.value)) {
+      const ok = await fillDate(el, m.value);
+      return { ok, message: ok ? "filled date" : `date fill failed for ${m.profileKey}` };
+    }
     if (m.field.isTextarea || m.field.tag === "input") {
       const ok = await fillText(el as HTMLInputElement, m.value);
       return { ok, message: ok ? "filled text" : `text fill failed for ${m.profileKey}` };
@@ -499,6 +625,7 @@ export async function executeFillPlan(plan: FillPlan): Promise<FillResult> {
   const toFill = [...plan.matched, ...plan.review.filter(shouldAttemptFill)];
 
   for (const m of toFill) {
+    closeOpenMenus();
     const r = await fillOne(m);
     details.push({ fieldId: m.field.id, status: r.ok ? "filled" : "failed", message: r.message });
     if (r.ok) filled++;

@@ -2,39 +2,72 @@ import { useEffect, useState } from "react";
 import type { FillPlan } from "@shared/types";
 import type { QueueState } from "@shared/types";
 import { sendMessage, sendTabMessage } from "../lib/messaging";
+import { Button, Card, ProgressBar, Toast } from "../ui/components";
+import { IconChevronRight, IconClock, IconUser } from "../ui/icons";
 import mascotUrl from "./mascot.svg";
+import "./popup.css";
 
 const RESULTS_PAGE = "src/queue-results/index.html";
+
+type BusyAction = "build" | "paste" | "next" | "skip" | "scan" | "fill" | null;
 
 export function PopupApp() {
   const [plan, setPlan] = useState<FillPlan | null>(null);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<BusyAction>(null);
   const [queue, setQueue] = useState<QueueState | null>(null);
   const [counts, setCounts] = useState({ pending: 0, opened: 0, filled: 0, skipped: 0, failed: 0, total: 0 });
   const [pasteText, setPasteText] = useState("");
   const [showPaste, setShowPaste] = useState(false);
+  const [tabLabel, setTabLabel] = useState("");
+
+  const busy = busyAction !== null;
+  const remaining = counts.pending + counts.opened;
 
   function openResultsPage() {
     chrome.tabs.create({ url: chrome.runtime.getURL(RESULTS_PAGE), active: true });
   }
 
+  async function refreshActiveTabLabel() {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.url) {
+      setTabLabel("No page open");
+      return;
+    }
+    if (tab.url.startsWith("chrome://") || tab.url.startsWith("chrome-extension://")) {
+      setTabLabel("Switch to a job application tab");
+      return;
+    }
+    try {
+      const host = new URL(tab.url).hostname.replace(/^www\./, "");
+      setTabLabel(host);
+    } catch {
+      setTabLabel("Current tab");
+    }
+  }
+
   function getSupportedTabOrThrow(tab?: chrome.tabs.Tab): { id: number } {
     if (!tab?.id) throw new Error("No active tab found. Open a job application tab and try again.");
     if (!tab.url || !/^https?:\/\//i.test(tab.url)) {
-      throw new Error("Scan works only on http(s) job pages. Open an ATS application page and retry.");
+      throw new Error("Scan works only on job application pages. Click an internship Open link first, then try Scan.");
+    }
+    if (tab.url.startsWith("chrome-extension://")) {
+      throw new Error("You're on a Scout page. Switch to the job application tab, then try Scan.");
     }
     return { id: tab.id };
   }
 
   function normalizeTabMessagingError(error: unknown): Error {
     const msg = String(error);
-    if (msg.includes("Receiving end does not exist")) {
-      return new Error("Could not connect to that page. Refresh the job form tab and try Scan again.");
+    if (msg.includes("Receiving end does not exist") || msg.includes("Could not establish connection")) {
+      return new Error("Could not connect to this tab. Refresh the job form page, then try Scan again.");
+    }
+    if (msg.includes("Could not connect to this page")) {
+      return error instanceof Error ? error : new Error(msg);
     }
     if (msg.includes("Cannot access") || msg.includes("permission")) {
-      return new Error("This page is not accessible to the extension. Open a supported ATS application page.");
+      return new Error("This page is not accessible. Open a supported ATS application page.");
     }
     return error instanceof Error ? error : new Error(msg);
   }
@@ -47,10 +80,11 @@ export function PopupApp() {
 
   useEffect(() => {
     refreshQueue().catch(() => {});
+    refreshActiveTabLabel().catch(() => {});
   }, []);
 
   async function buildQueue() {
-    setBusy(true); setError("");
+    setBusyAction("build"); setError("");
     try {
       const out = await sendMessage("BUILD_QUEUE");
       setQueue(out.queue);
@@ -58,18 +92,18 @@ export function PopupApp() {
       setStatus(
         out.added > 0
           ? `Queue built: ${out.added} internships. Results page opened.`
-          : `No new internships found (scanned ${out.filterStats?.totalScanned ?? 0}). Results page opened.`,
+          : `No new internships found (scanned ${out.filterStats?.totalScanned ?? 0}).`,
       );
     } catch (e) {
       setError(String(e));
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
 
   async function pasteUrls() {
     if (!pasteText.trim()) return;
-    setBusy(true); setError("");
+    setBusyAction("paste"); setError("");
     try {
       const out = await sendMessage("UPSERT_MANUAL_URLS", { text: pasteText });
       setQueue(out.queue);
@@ -80,12 +114,12 @@ export function PopupApp() {
     } catch (e) {
       setError(String(e));
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
 
   async function openNext() {
-    setBusy(true); setError("");
+    setBusyAction("next"); setError("");
     try {
       const out = await sendMessage("OPEN_NEXT_QUEUE_ITEM");
       setStatus(`Opened: ${out.item.role || "role"} @ ${out.item.company || out.item.source}`);
@@ -94,12 +128,12 @@ export function PopupApp() {
     } catch (e) {
       setError(String(e));
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
 
   async function skipActive() {
-    setBusy(true); setError("");
+    setBusyAction("skip"); setError("");
     try {
       await sendMessage("SKIP_QUEUE_ITEM", { itemId: queue?.activeItemId ?? undefined });
       await refreshQueue();
@@ -107,12 +141,12 @@ export function PopupApp() {
     } catch (e) {
       setError(String(e));
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
 
   async function scan() {
-    setBusy(true); setError("");
+    setBusyAction("scan"); setError("");
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       const active = getSupportedTabOrThrow(tab);
@@ -123,12 +157,12 @@ export function PopupApp() {
     } catch (e) {
       setError(normalizeTabMessagingError(e).message);
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
 
   async function fill() {
-    setBusy(true); setError("");
+    setBusyAction("fill"); setError("");
     try {
       const profile = await sendMessage("GET_PROFILE");
       if (!profile.profile.personal.firstName || !profile.profile.personal.email) {
@@ -145,72 +179,88 @@ export function PopupApp() {
     } catch (e) {
       setError(normalizeTabMessagingError(e).message);
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
 
+  const progressDone = counts.total > 0 ? counts.total - remaining : 0;
+
   return (
-    <div className="wrap">
-      <header className="brand">
-        <img src={mascotUrl} className="brand-mascot" alt="" />
+    <div className="popup">
+      <header className="popup-hero">
+        <img src={mascotUrl} className="popup-hero__mascot" alt="" />
         <div>
-          <h1>Simplify Clone</h1>
-          <p className="sub">Build queue → Apply → Scan + Fill</p>
+          <h1>Scout</h1>
+          <p className="popup-hero__tagline">Apply faster</p>
         </div>
       </header>
 
-      <section className="card">
-        <div className="card-head">
-          <span className="card-title">Internship queue</span>
-          <span className="pill">{counts.total} total</span>
+      <Card className="popup-section">
+        <div className="popup-section__head">
+          <span className="popup-section__title">Queue</span>
+          <span className="popup-section__count">{remaining} remaining</span>
         </div>
-        <div className="stat-row">
-          <div className="stat"><b>{counts.pending}</b><span>Pending</span></div>
-          <div className="stat"><b>{counts.opened}</b><span>Opened</span></div>
-          <div className="stat submitted"><b>{counts.filled}</b><span>Submitted</span></div>
+        <ProgressBar value={progressDone} max={counts.total || 1} />
+        <p className="popup-section__hint">{counts.pending} pending · {counts.opened} opened</p>
+        <Button variant="primary" block onClick={openResultsPage} icon={<IconChevronRight size={14} />}>
+          View all internships
+        </Button>
+        <div className="popup-grid">
+          <Button onClick={buildQueue} loading={busyAction === "build"} disabled={busy && busyAction !== "build"}>
+            Build queue
+          </Button>
+          <Button onClick={() => setShowPaste((v) => !v)} disabled={busy}>
+            Paste links
+          </Button>
+          <Button onClick={openNext} loading={busyAction === "next"} disabled={(busy && busyAction !== "next") || counts.pending === 0}>
+            Open next
+          </Button>
+          <Button onClick={skipActive} loading={busyAction === "skip"} disabled={(busy && busyAction !== "skip") || remaining === 0}>
+            Skip current
+          </Button>
         </div>
-        <button className="primary block" onClick={openResultsPage}>View all internships →</button>
-        <div className="btn-grid">
-          <button onClick={buildQueue} disabled={busy}>Build queue</button>
-          <button onClick={() => setShowPaste((v) => !v)} disabled={busy}>Paste links</button>
-          <button onClick={openNext} disabled={busy || counts.pending === 0}>Open next</button>
-          <button onClick={skipActive} disabled={busy || (counts.pending + counts.opened) === 0}>Skip current</button>
+        <div className={`popup-paste ${showPaste ? "popup-paste--open" : ""}`}>
+          <textarea
+            placeholder="Paste internship application links (one per line)"
+            value={pasteText}
+            onChange={(e) => setPasteText(e.target.value)}
+          />
+          <Button variant="primary" block onClick={pasteUrls} loading={busyAction === "paste"} disabled={(busy && busyAction !== "paste") || !pasteText.trim()}>
+            Add links
+          </Button>
         </div>
-        {showPaste && (
-          <div className="paste-box">
-            <textarea
-              placeholder="Paste internship application links (one per line)"
-              value={pasteText}
-              onChange={(e) => setPasteText(e.target.value)}
-            />
-            <button className="primary block" onClick={pasteUrls} disabled={busy || !pasteText.trim()}>Add links</button>
-          </div>
-        )}
-      </section>
+      </Card>
 
-      <section className="card">
-        <div className="card-head">
-          <span className="card-title">Fill current tab</span>
+      <Card className="popup-section">
+        <div className="popup-section__head">
+          <span className="popup-section__title">Current tab</span>
+          {tabLabel && <span className="popup-section__count">{tabLabel}</span>}
         </div>
-        <div className="btn-grid two">
-          <button className="primary" onClick={scan} disabled={busy}>Scan form</button>
-          <button className="primary" onClick={fill} disabled={busy}>Start fill</button>
+        <div className="popup-grid popup-grid--two">
+          <Button variant="primary" onClick={scan} loading={busyAction === "scan"} disabled={busy && busyAction !== "scan"}>
+            Scan form
+          </Button>
+          <Button variant="primary" onClick={fill} loading={busyAction === "fill"} disabled={busy && busyAction !== "fill"}>
+            Start fill
+          </Button>
         </div>
         {plan && (
-          <div className="stat-row">
-            <div className="stat"><b>{plan.matched.length}</b><span>Autofill</span></div>
-            <div className="stat"><b>{plan.review.length}</b><span>Review</span></div>
-            <div className="stat"><b>{plan.unmatched.length}</b><span>Skipped</span></div>
-          </div>
+          <p className="popup-plan-stats">
+            <strong>{plan.matched.length}</strong> autofill · <strong>{plan.review.length}</strong> review · <strong>{plan.unmatched.length}</strong> skipped
+          </p>
         )}
-      </section>
+      </Card>
 
-      {status && <div className="toast ok">{status}</div>}
-      {error && <div className="toast err">{error}</div>}
+      {status && <Toast message={status} tone="success" />}
+      {error && <Toast message={error} tone="error" />}
 
-      <footer className="foot">
-        <button className="linkish" onClick={() => chrome.runtime.openOptionsPage()}>Profile & resume</button>
-        <button className="linkish" onClick={openResultsPage}>History</button>
+      <footer className="popup-foot">
+        <button type="button" className="popup-foot__link" onClick={() => chrome.runtime.openOptionsPage()}>
+          <IconUser size={13} /> Profile
+        </button>
+        <button type="button" className="popup-foot__link" onClick={openResultsPage}>
+          <IconClock size={13} /> History
+        </button>
       </footer>
     </div>
   );

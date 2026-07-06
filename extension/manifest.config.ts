@@ -24,9 +24,9 @@ const QUEUE_HOSTS = [
 
 export default defineManifest({
   manifest_version: 3,
-  name: "Simplify Clone",
+  name: "Scout",
   version: "0.1.0",
-  description: "Autofill job application forms on ATS platforms. You click Submit.",
+  description: "Find internships, build your queue, and autofill applications. You click Submit.",
   icons: {
     16: "src/assets/icons/icon-16.png",
     32: "src/assets/icons/icon-32.png",
@@ -40,7 +40,7 @@ export default defineManifest({
     type: "module",
   },
   action: {
-    default_title: "Simplify Clone",
+    default_title: "Scout",
     default_icon: {
       16: "src/assets/icons/icon-16.png",
       32: "src/assets/icons/icon-32.png",

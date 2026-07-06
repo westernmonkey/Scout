@@ -1,0 +1,52 @@
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&display=swap");
+@import "./tokens.css";
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: var(--scout-font-body);
+  color: var(--scout-ink);
+  background: var(--scout-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, .display {
+  font-family: var(--scout-font-display);
+  letter-spacing: -0.02em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--scout-green);
+  outline-offset: 2px;
+}
+
+@keyframes scoutSlideUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes scoutSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes scoutExit {
+  to {
+    opacity: 0;
+    transform: translateX(12px);
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    margin-bottom: 0;
+    border-width: 0;
+  }
+}
+
+.scout-animate-in {
+  animation: scoutSlideUp var(--scout-duration) var(--scout-ease) both;
+}
+
+.scout-exiting {
+  animation: scoutExit var(--scout-duration-slow) var(--scout-ease) forwards;
+  overflow: hidden;
+}

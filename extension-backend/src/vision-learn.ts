@@ -121,7 +121,7 @@ Focus on:
       Authorization: `Bearer ${OPENROUTER_API_KEY}`,
       "Content-Type": "application/json",
       "HTTP-Referer": "https://simplify-clone.local",
-      "X-Title": "Simplify Clone",
+      "X-Title": "Scout",
     },
     body: JSON.stringify({
       model: "openai/gpt-4o",
@@ -210,7 +210,7 @@ Return JSON:
       Authorization: `Bearer ${OPENROUTER_API_KEY}`,
       "Content-Type": "application/json",
       "HTTP-Referer": "https://simplify-clone.local",
-      "X-Title": "Simplify Clone",
+      "X-Title": "Scout",
     },
     body: JSON.stringify({
       model: "openai/gpt-4o-mini",
