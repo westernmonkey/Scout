@@ -76,6 +76,7 @@ export type QueueSource =
   | "speedyapply"
   | "speedyapply-ai"
   | "jobright-feed"
+  | "jobright-pm"
   | "ziprecruiter"
   | "ats"
   | "jobright";

@@ -11,8 +11,17 @@ export interface FeedSourceConfig {
   priority: number;
 }
 
-/** Healthcare-first internship feeds (priority order). */
+/** Product & Healthcare-first internship feeds (priority order). */
 export const TOP_FEED_SOURCES: FeedSourceConfig[] = [
+  {
+    id: "jobright-pm",
+    name: "Jobright PM Internships 2026",
+    feedUrl:
+      "https://raw.githubusercontent.com/jobright-ai/2026-Product-Management-Internship/main/README.md",
+    format: "jobright-md",
+    queueSource: "jobright-pm",
+    priority: 1,
+  },
   {
     id: "zapply-healthcare",
     name: "Zapply Healthcare Jobs 2026",
@@ -20,7 +29,7 @@ export const TOP_FEED_SOURCES: FeedSourceConfig[] = [
       "https://raw.githubusercontent.com/zapplyjobs/New-Grad-Healthcare-Jobs-2026/main/README.md",
     format: "zapply-md",
     queueSource: "ziprecruiter",
-    priority: 1,
+    priority: 2,
   },
   {
     id: "speedyapply-ai",
@@ -28,7 +37,7 @@ export const TOP_FEED_SOURCES: FeedSourceConfig[] = [
     feedUrl: "https://raw.githubusercontent.com/speedyapply/2026-AI-College-Jobs/main/README.md",
     format: "speedyapply-md",
     queueSource: "speedyapply-ai",
-    priority: 2,
+    priority: 3,
   },
   {
     id: "zapply-internships",
@@ -36,7 +45,7 @@ export const TOP_FEED_SOURCES: FeedSourceConfig[] = [
     feedUrl: "https://raw.githubusercontent.com/zapplyjobs/Internships-2026/main/README.md",
     format: "zapply-md",
     queueSource: "jobright-feed",
-    priority: 3,
+    priority: 4,
   },
   {
     id: "simplify",
@@ -45,7 +54,7 @@ export const TOP_FEED_SOURCES: FeedSourceConfig[] = [
       "https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings.json",
     format: "simplify-json",
     queueSource: "simplify",
-    priority: 4,
+    priority: 5,
   },
 ];
 

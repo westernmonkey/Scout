@@ -12,8 +12,19 @@ const NON_US =
 export const HEALTHCARE_SIGNAL_RE =
   /\b(health|healthcare|health care|clinical|medical|medicine|hospital|patient|physician|provider|ehr|emr|fhir|hipaa|pharma|biotech|life sciences|diagnostic|therapeutic|oncology|genomics|bioinformatics|prior auth|revenue cycle|rcm|cdss|cds|clinical decision|care navigation|care coordination|telehealth|telemedicine|ambient|scribe|pathology|radiology|nursing|pharmacy|medtech|fda|workflow automation|health tech|healthtech|digital health|medical device|surgical|biomedical|informatics|care delivery|payer|claims|utilization management)\b/i;
 
+/** Product Management / PM role signals. */
+export const PRODUCT_ROLE_RE =
+  /\b(product manage|product mgmt|pm intern|product intern|apm|associate product|product analyst|product strateg|product ops|product operations|product owner|product lead|product design|ux research|user research|growth product|platform product|technical product|tpm|technical program)\b/i;
+
+/** SWE / Engineering role signals. */
+export const SWE_ROLE_RE =
+  /\b(software engineer|swe|software develop|frontend|front-end|backend|back-end|full stack|fullstack|mobile engineer|ios engineer|android engineer|devops|sre|site reliability|platform engineer|infrastructure engineer|data engineer|ml engineer|machine learning engineer|systems engineer)\b/i;
+
 /** Sources that are already healthcare-curated upstream. */
 const HEALTHCARE_FEED_SOURCES = new Set<RawQueueCandidate["source"]>(["ziprecruiter", "speedyapply-ai"]);
+
+/** Product Management focused feed sources. */
+const PM_FEED_SOURCES = new Set<RawQueueCandidate["source"]>(["jobright-pm"]);
 
 export function isUsLocation(locations: string[] | string | undefined): boolean {
   if (!locations) return true;
@@ -31,6 +42,14 @@ export function hasHealthcareSignal(candidate: {
   return HEALTHCARE_SIGNAL_RE.test(blob);
 }
 
+export function isProductRole(candidate: { role: string }): boolean {
+  return PRODUCT_ROLE_RE.test(candidate.role);
+}
+
+export function isSweRole(candidate: { role: string }): boolean {
+  return SWE_ROLE_RE.test(candidate.role) && !PRODUCT_ROLE_RE.test(candidate.role);
+}
+
 export function isHealthcareCandidate(candidate: {
   company: string;
   role: string;
@@ -42,14 +61,44 @@ export function isHealthcareCandidate(candidate: {
   return hasHealthcareSignal(candidate);
 }
 
-/** Lower = higher priority in the built queue. */
+/**
+ * Priority tiers (lower = higher priority):
+ * 0: Product @ Healthtech (target companies or healthcare signal)
+ * 1: Product from PM feeds (jobright-pm) @ Healthtech
+ * 2: Product from PM feeds (anywhere)
+ * 3: Product @ Healthcare feeds (ziprecruiter, speedyapply-ai)
+ * 4: SWE @ Healthtech target companies
+ * 5: SWE @ Healthcare feeds
+ * 6: Product anywhere else
+ * 7: SWE @ companies with healthcare signal
+ * 8: Everything else (deprioritized)
+ */
 export function healthcarePriority(candidate: RawQueueCandidate): number {
-  if (candidate.source === "ziprecruiter") return 0;
-  if (candidate.source === "ats") return 1;
-  if (candidate.source === "speedyapply-ai") return 2;
-  if (isTargetCompany(candidate)) return 3;
-  if (hasHealthcareSignal(candidate)) return 4;
-  return 5;
+  const isProduct = isProductRole(candidate);
+  const isSwe = isSweRole(candidate);
+  const isHealthcareFeed = candidate.source && HEALTHCARE_FEED_SOURCES.has(candidate.source);
+  const isPmFeed = candidate.source && PM_FEED_SOURCES.has(candidate.source);
+  const isTarget = isTargetCompany(candidate);
+  const hasHealthcare = hasHealthcareSignal(candidate);
+
+  // Product @ Healthtech = top priority
+  if (isProduct && (isTarget || hasHealthcare)) return 0;
+  if (isPmFeed && hasHealthcare) return 1;
+  if (isPmFeed) return 2; // PM feed roles get priority even without healthcare
+  if (isProduct && isHealthcareFeed) return 3;
+
+  // SWE @ Healthtech = second tier
+  if (isSwe && isTarget) return 4;
+  if (isSwe && isHealthcareFeed) return 5;
+
+  // Product anywhere = third tier
+  if (isProduct) return 6;
+
+  // SWE with healthcare signal = fourth tier
+  if (isSwe && hasHealthcare) return 7;
+
+  // Everything else = lowest priority
+  return 8;
 }
 
 export function sortByHealthcarePriority(candidates: RawQueueCandidate[]): RawQueueCandidate[] {
