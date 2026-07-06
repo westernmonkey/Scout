@@ -49,6 +49,27 @@ function sectionFor(el: Element): string {
   return header?.textContent?.trim().slice(0, 60) || "";
 }
 
+function workdayExperienceSection(el: Element): string {
+  let node: Element | null = el;
+  while (node) {
+    const headings = node.querySelectorAll("h1,h2,h3,h4,[data-automation-id*='title']");
+    for (const h of headings) {
+      const text = h.textContent?.replace(/\*/g, "").trim() || "";
+      if (/work experience\s*\d*|employment\s*\d*/i.test(text)) return text.slice(0, 60);
+    }
+    const automationId = node.getAttribute("data-automation-id") || "";
+    if (/workExperience|work-experience|employmentHistory/i.test(automationId)) {
+      const title = node.querySelector("h3,h4,[data-automation-id*='title']")?.textContent?.replace(/\*/g, "").trim();
+      if (title) return title.slice(0, 60);
+    }
+    node = node.parentElement;
+  }
+  if (/my experience/i.test(document.title) || /my experience/i.test(document.body.innerText.slice(0, 500))) {
+    return "My Experience";
+  }
+  return "";
+}
+
 function isVisible(el: Element): boolean {
   const html = el as HTMLElement;
   if (html.type === "file") return true;
@@ -126,9 +147,15 @@ const workdayAdapter: SiteAdapter = {
   formRoot: () => document.querySelector("[data-automation-id='jobApplicationContainer'], main"),
   enhance(fields) {
     return fields.map((f) => {
-      const row = document.querySelector(f.selector)?.closest("[data-automation-id*='formField']");
+      const el = document.querySelector(f.selector);
+      const row = el?.closest("[data-automation-id*='formField']");
       const rowLabel = row?.querySelector("[data-automation-id*='label'], label")?.textContent?.replace(/\*/g, "").trim();
-      return rowLabel && (!f.label || f.label.length < 3) ? { ...f, label: rowLabel } : f;
+      const expSection = el ? workdayExperienceSection(el) : "";
+      return {
+        ...f,
+        label: rowLabel && (!f.label || f.label.length < 3) ? rowLabel : f.label,
+        section: expSection || f.section,
+      };
     });
   },
 };

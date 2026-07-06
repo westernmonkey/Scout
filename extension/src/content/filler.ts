@@ -316,7 +316,55 @@ function looksLikeDateField(el: Element, value: string): boolean {
     input.closest("[data-automation-id*='formField'], .field, .form-group")?.textContent,
     value,
   ].filter(Boolean).join(" ");
+  if (/mm\s*\/?\s*yyyy/i.test(blob)) return false;
   return /date|mm\s*\/?\s*dd\s*\/?\s*yyyy|yyyy\s*-\s*mm\s*-\s*dd/i.test(blob);
+}
+
+function looksLikeMonthYearField(el: Element, value: string): boolean {
+  const input = el as HTMLInputElement;
+  const blob = [
+    input.placeholder,
+    input.getAttribute("aria-label"),
+    input.closest("[data-automation-id*='formField'], .field, .form-group")?.textContent,
+    value,
+  ].filter(Boolean).join(" ");
+  return /mm\s*\/?\s*yyyy|month\s*year/i.test(blob) || /^\d{2}\/\d{4}$/.test(value.trim());
+}
+
+function formatMonthYearValue(value: string): string {
+  const trimmed = value.trim();
+  const iso = trimmed.match(/^(\d{4})-(\d{2})$/);
+  if (iso) return `${iso[2]}/${iso[1]}`;
+  const slash = trimmed.match(/^(\d{1,2})\/(\d{4})$/);
+  if (slash) return `${slash[1].padStart(2, "0")}/${slash[2]}`;
+  return trimmed;
+}
+
+async function fillMonthYear(el: Element, value: string): Promise<boolean> {
+  const input = el as HTMLInputElement;
+  const formatted = formatMonthYearValue(value);
+  if (!input || !formatted) return false;
+
+  input.scrollIntoView({ block: "center", behavior: "instant" });
+  await sleep(jitter(30, 80));
+  setNativeValue(input, formatted);
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+  input.dispatchEvent(new KeyboardEvent("keyup", { key: "Tab", bubbles: true }));
+  closeOpenMenus();
+  await sleep(jitter(80, 160));
+
+  if (input.value === formatted || input.value.includes(formatted)) return true;
+
+  // Open calendar and try to pick month/year if direct typing didn't stick.
+  const trigger = input.closest("[data-automation-id*='dateInput']")?.querySelector("button")
+    ?? input.parentElement?.querySelector("button[aria-label*='calendar'], button[data-automation-id*='dateIcon']");
+  if (trigger instanceof HTMLElement) {
+    trigger.click();
+    await sleep(jitter(120, 220));
+    closeOpenMenus();
+  }
+
+  return input.value === formatted || input.value.includes(formatted.slice(0, 5));
 }
 
 function visibleDatePickerDay(date: Date): HTMLElement | null {
@@ -602,6 +650,10 @@ async function fillOne(m: MatchedField): Promise<{ ok: boolean; message: string 
     if (m.field.isCustomDropdown) {
       const ok = await fillCustomDropdown(el, m.value);
       return { ok, message: ok ? "filled dropdown" : `dropdown option not found for "${m.value}"` };
+    }
+    if (m.field.tag === "input" && looksLikeMonthYearField(el, m.value)) {
+      const ok = await fillMonthYear(el, m.value);
+      return { ok, message: ok ? "filled month/year" : `month/year fill failed for ${m.profileKey}` };
     }
     if (m.field.tag === "input" && looksLikeDateField(el, m.value)) {
       const ok = await fillDate(el, m.value);

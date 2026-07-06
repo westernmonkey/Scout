@@ -178,28 +178,49 @@ function formatMonthYear(date: string): string {
   return trimmed;
 }
 
+function isWorkExperienceFieldLabel(label: string): boolean {
+  const n = normalize(label);
+  return (
+    n === "job title" ||
+    n === "company" ||
+    n === "location" ||
+    n === "from" ||
+    n === "to" ||
+    /role description|currently work here|currently work|employer|organization|company name|position title/.test(n)
+  );
+}
+
 function matchWorkExperienceField(field: DetectedField, profile: UserProfile, signals: string): MatchedField | null {
   if (!profile.workHistory.length) return null;
-  const s = normalize(signals);
-  const section = normalize(field.section || "");
-  const looksLikeWorkExp = /work experience|employment|my experience|job history/.test(s) || /work experience|employment|my experience/.test(section);
-  if (!looksLikeWorkExp) return null;
-
-  const idx = parseWorkExperienceIndex(field, signals) ?? parseWorkExperienceIndex(field, section);
-  const fallbackIndex = idx != null && profile.workHistory[idx] ? idx : 0;
-  const entry = profile.workHistory[fallbackIndex];
-  if (!entry) return null;
 
   const label = normalize([field.label, field.ariaLabel, field.placeholder, field.name].join(" "));
+  const section = normalize(field.section || "");
+  const s = normalize(signals);
+
+  const inWorkExpContext =
+    /work experience|employment|my experience|job history/.test(section) ||
+    /work experience|employment|my experience|job history/.test(s) ||
+    isWorkExperienceFieldLabel(label);
+
+  if (!inWorkExpContext) return null;
+
+  const idx =
+    parseWorkExperienceIndex(field, section) ??
+    parseWorkExperienceIndex(field, signals) ??
+    parseWorkExperienceIndex(field, field.section || "");
+  const entryIndex = idx != null ? idx : 0;
+  const entry = profile.workHistory[entryIndex];
+  if (!entry) return null;
+
   let value = "";
 
-  if (/job title|position title|\btitle\b/.test(label) && !/currently/.test(label)) value = entry.title;
-  else if (/company|employer|organization|company name/.test(label)) value = entry.company;
-  else if (/role description|description|responsibilities|duties/.test(label)) value = entry.description;
-  else if (/\bfrom\b|start date|start/.test(label) && !/location/.test(label)) value = formatMonthYear(entry.startDate);
-  else if (/\bto\b(?! work)|end date|end/.test(label)) value = entry.current ? "" : formatMonthYear(entry.endDate);
+  if (/job title|position title|^title$/.test(label) && !/currently/.test(label)) value = entry.title;
+  else if (/^company$|company name|employer|organization/.test(label)) value = entry.company;
+  else if (/role description|description|responsibilities|duties/.test(label) && field.isTextarea) value = entry.description;
+  else if (label === "from" || (/^start/.test(label) && !/location/.test(label))) value = formatMonthYear(entry.startDate);
+  else if (label === "to" || (/^end/.test(label) && !/location/.test(label))) value = entry.current ? "" : formatMonthYear(entry.endDate);
   else if (/currently work here|current(ly)? work|i work here|present/.test(label)) value = entry.current ? "Yes" : "No";
-  else if (/location|work location/.test(label)) value = entry.location || "Madison";
+  else if (/^location$|work location/.test(label)) value = entry.location;
 
   if (!value && !/currently work here|current(ly)? work|i work here|present/.test(label)) return null;
 
@@ -209,7 +230,7 @@ function matchWorkExperienceField(field: DetectedField, profile: UserProfile, si
     value,
     confidence: 0.93,
     bucket: "autofill",
-    reason: `work experience mapping (${fallbackIndex + 1})`,
+    reason: `work experience mapping (${entryIndex + 1})`,
   };
 }
 

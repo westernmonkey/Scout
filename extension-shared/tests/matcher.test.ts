@@ -46,4 +46,32 @@ describe("matcher", () => {
     const m = matchField(field("Favorite pizza topping"), profile);
     expect(m).toBeNull();
   });
+
+  it("maps workday work experience fields by section index", () => {
+    const p = emptyProfile();
+    p.workHistory = [{
+      id: "w1",
+      company: "Linkit",
+      title: "Product Lead",
+      location: "Dubai",
+      startDate: "2026-05",
+      endDate: "2026-06",
+      description: "Built lead capture system",
+      current: false,
+    }];
+
+    const workField = (label: string, section: string, isTextarea = false): DetectedField => ({
+      ...field(label),
+      section,
+      isTextarea,
+      tag: isTextarea ? "textarea" : "input",
+    });
+
+    expect(matchField(workField("Job Title", "Work Experience 1"), p)?.value).toBe("Product Lead");
+    expect(matchField(workField("Company", "Work Experience 1"), p)?.value).toBe("Linkit");
+    expect(matchField(workField("From", "Work Experience 1"), p)?.value).toBe("05/2026");
+    expect(matchField(workField("To", "Work Experience 1"), p)?.value).toBe("06/2026");
+    expect(matchField(workField("Role Description", "Work Experience 1", true), p)?.value).toBe("Built lead capture system");
+    expect(matchField(workField("Location", "Work Experience 1"), p)?.value).toBe("Dubai");
+  });
 });
