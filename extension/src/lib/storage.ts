@@ -1,7 +1,7 @@
 import { emptyProfile, migrateProfile, type UserProfile } from "@shared/field-schema";
 import type { ApplicationLogEntry, TelemetryEntry } from "@shared/messages";
 import type { QueueItem, QueueItemStatus, QueueState } from "@shared/types";
-import { queueCounts } from "@shared/queue";
+import { dedupeQueueItems, normalizeUrl, queueCounts } from "@shared/queue";
 
 const PROFILE_KEY = "userProfile";
 const APP_LOG_KEY = "applicationLog";
@@ -245,7 +245,14 @@ export async function getTelemetry(): Promise<TelemetryEntry[]> {
 
 export async function getQueue(): Promise<QueueState> {
   const data = await chrome.storage.local.get(QUEUE_KEY);
-  return (data[QUEUE_KEY] as QueueState) ?? emptyQueue();
+  const queue = (data[QUEUE_KEY] as QueueState) ?? emptyQueue();
+  const items = dedupeQueueItems(queue.items);
+  if (items.length !== queue.items.length) {
+    const cleaned = { ...queue, items };
+    await saveQueue(cleaned);
+    return cleaned;
+  }
+  return queue;
 }
 
 export async function saveQueue(queue: QueueState): Promise<void> {
@@ -284,8 +291,8 @@ export function getQueueCounts(queue: QueueState) {
 
 export async function findQueueItemByUrl(url: string): Promise<QueueItem | null> {
   const queue = await getQueue();
-  const norm = url.split("#")[0]?.replace(/\/$/, "") ?? url;
-  return queue.items.find((i) => i.url.replace(/\/$/, "") === norm) ?? null;
+  const norm = normalizeUrl(url);
+  return queue.items.find((i) => normalizeUrl(i.url) === norm) ?? null;
 }
 
 export async function syncQueueFromFill(

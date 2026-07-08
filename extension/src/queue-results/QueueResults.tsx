@@ -31,6 +31,7 @@ function sourceLabel(source: QueueItem["source"]): string {
     speedyapply: "SpeedyApply",
     "speedyapply-ai": "SpeedyApply AI",
     "jobright-feed": "Job Feed",
+    "jobright-pm": "PM Feed",
     ziprecruiter: "Healthcare Feed",
     ats: "Direct ATS",
     jobright: "Pasted link",
