@@ -1,4 +1,5 @@
 import type { FillPlan, FillResult, MatchedField } from "@shared/types";
+import { queryDeep } from "./dom-utils";
 
 const SUBMIT_SELECTOR = "button[type='submit'], input[type='submit'], [data-automation-id*='submit'], button[name*='submit' i]";
 
@@ -630,7 +631,7 @@ function shouldAttemptFill(m: MatchedField): boolean {
 }
 
 async function fillOne(m: MatchedField): Promise<{ ok: boolean; message: string }> {
-  const el = document.querySelector(m.field.selector);
+  const el = queryDeep(document, m.field.selector);
   if (!el) return { ok: false, message: `element not found: ${m.field.selector}` };
   if (!shouldAttemptFill(m)) return { ok: false, message: "skipped (review/file/essay)" };
 

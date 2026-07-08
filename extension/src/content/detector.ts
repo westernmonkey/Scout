@@ -1,4 +1,11 @@
 import type { AtsPlatform, DetectedField } from "@shared/types";
+import {
+  bestFormRoot,
+  FILL_ID_ATTR,
+  FIELD_NODES_SELECTOR,
+  queryAllDeep,
+  queryDeep,
+} from "./dom-utils";
 
 export interface SiteAdapter {
   platform: AtsPlatform;
@@ -6,8 +13,6 @@ export interface SiteAdapter {
   enhance?(fields: DetectedField[]): DetectedField[];
   formRoot?(): Element | null;
 }
-
-const FILL_ID_ATTR = "data-sc-fill-id";
 
 function stampElement(el: Element): string {
   const html = el as HTMLElement;
@@ -19,19 +24,50 @@ function stampElement(el: Element): string {
   return id;
 }
 
+function resolveLabelledBy(labelledby: string): string {
+  const parts = labelledby
+    .split(/\s+/)
+    .map((x) => queryDeep(document, `#${CSS.escape(x)}`)?.textContent?.trim() || document.getElementById(x)?.textContent?.trim() || "");
+  return parts.join(" ").replace(/\*/g, "").trim();
+}
+
+function labelFromComposedAncestors(el: Element): string {
+  let node: Element | null = el;
+  while (node) {
+    const field = node.closest(
+      ".field, .form-group, [class*='field'], [class*='Field'], oc-field, sr-field, [data-test*='field']",
+    );
+    const lbl =
+      field?.querySelector("label, [slot='label'], [class*='label']")?.textContent?.replace(/\*/g, "").trim() ||
+      field?.querySelector("legend")?.textContent?.replace(/\*/g, "").trim();
+    if (lbl && lbl.length < 120) return lbl;
+
+    const heading = field?.querySelector("h1,h2,h3,h4,h5")?.textContent?.replace(/\*/g, "").trim();
+    if (heading && heading.length < 120) return heading;
+
+    if (node.parentElement) {
+      node = node.parentElement;
+    } else {
+      const root = node.getRootNode();
+      if (root instanceof ShadowRoot) node = root.host;
+      else break;
+    }
+  }
+  return "";
+}
+
 function labelFor(el: Element): string {
   const html = el as HTMLInputElement;
   const id = html.id;
   if (id) {
-    const lbl = document.querySelector(`label[for="${CSS.escape(id)}"]`);
+    const lbl = queryDeep(document, `label[for="${CSS.escape(id)}"]`);
     if (lbl?.textContent) return lbl.textContent.replace(/\*/g, "").trim();
   }
   const aria = html.getAttribute("aria-label") || "";
   if (aria) return aria.replace(/\*/g, "").trim();
   const labelledby = html.getAttribute("aria-labelledby");
   if (labelledby) {
-    const parts = labelledby.split(/\s+/).map((x) => document.getElementById(x)?.textContent?.trim() || "");
-    const joined = parts.join(" ").replace(/\*/g, "").trim();
+    const joined = resolveLabelledBy(labelledby);
     if (joined) return joined;
   }
   const parentLabel = el.closest("label");
@@ -41,12 +77,22 @@ function labelFor(el: Element): string {
   if (lbl?.textContent) return lbl.textContent.replace(/\*/g, "").trim();
   const prev = el.previousElementSibling;
   if (prev?.textContent && prev.textContent.length < 120) return prev.textContent.replace(/\*/g, "").trim();
-  return "";
+  return labelFromComposedAncestors(el);
 }
 
 function sectionFor(el: Element): string {
-  const header = el.closest("section, fieldset, form, div")?.querySelector("h1,h2,h3,h4,legend");
-  return header?.textContent?.trim().slice(0, 60) || "";
+  let node: Element | null = el;
+  while (node) {
+    const header = node.querySelector(":scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > legend");
+    if (header?.textContent) return header.textContent.trim().slice(0, 60);
+    if (node.parentElement) node = node.parentElement;
+    else {
+      const root = node.getRootNode();
+      if (root instanceof ShadowRoot) node = root.host;
+      else break;
+    }
+  }
+  return "";
 }
 
 function workdayExperienceSection(el: Element): string {
@@ -84,12 +130,12 @@ function selectorFor(el: Element): string {
   return `[${FILL_ID_ATTR}="${fillId}"]`;
 }
 
-export function scanDomFields(root: ParentNode = document): DetectedField[] {
-  const nodes = root.querySelectorAll(
-    "input:not([type=hidden]):not([type=submit]):not([type=button]), textarea, select, [role='combobox'], [aria-haspopup='listbox'], button[aria-haspopup='listbox'], button[data-automation-id*='dropdown'], [contenteditable='true']",
-  );
+export function scanDomFields(root: ParentNode = document, deep = false): DetectedField[] {
+  const nodes = deep
+    ? queryAllDeep(root, FIELD_NODES_SELECTOR)
+    : [...root.querySelectorAll(FIELD_NODES_SELECTOR)];
   const out: DetectedField[] = [];
-  nodes.forEach((el, idx) => {
+  nodes.forEach((el) => {
     const html = el as HTMLInputElement;
     if (!isVisible(el)) return;
     const tag = el.tagName.toLowerCase();
@@ -147,7 +193,7 @@ const workdayAdapter: SiteAdapter = {
   formRoot: () => document.querySelector("[data-automation-id='jobApplicationContainer'], main"),
   enhance(fields) {
     return fields.map((f) => {
-      const el = document.querySelector(f.selector);
+      const el = queryDeep(document, f.selector);
       const row = el?.closest("[data-automation-id*='formField']");
       const rowLabel = row?.querySelector("[data-automation-id*='label'], label")?.textContent?.replace(/\*/g, "").trim();
       const expSection = el ? workdayExperienceSection(el) : "";
@@ -160,13 +206,44 @@ const workdayAdapter: SiteAdapter = {
   },
 };
 
+const smartRecruitersAdapter: SiteAdapter = {
+  platform: "smartrecruiters",
+  matches: (url) => /smartrecruiters\.com/i.test(url),
+  formRoot: () =>
+    document.querySelector(
+      "sr-application-form, oc-oneclick-form, oc-application-form, [data-test='application-form'], main",
+    ) || bestFormRoot(),
+  enhance(fields) {
+    return fields.map((f) => {
+      const el = queryDeep(document, f.selector);
+      const composedLabel = el ? labelFromComposedAncestors(el) : "";
+      const section =
+        f.section ||
+        (el ? sectionFor(el) : "") ||
+        document.querySelector("h1,h2")?.textContent?.trim().slice(0, 60) ||
+        "Application";
+      return {
+        ...f,
+        label: composedLabel && (!f.label || f.label.length < 3) ? composedLabel : f.label,
+        section,
+      };
+    });
+  },
+};
+
 const genericAdapter: SiteAdapter = {
   platform: "generic",
   matches: () => true,
-  formRoot: () => document.querySelector("form") || document.body,
+  formRoot: () => bestFormRoot(),
 };
 
-const ADAPTERS: SiteAdapter[] = [greenhouseAdapter, leverAdapter, workdayAdapter, genericAdapter];
+const ADAPTERS: SiteAdapter[] = [
+  greenhouseAdapter,
+  leverAdapter,
+  workdayAdapter,
+  smartRecruitersAdapter,
+  genericAdapter,
+];
 
 export function resolveAdapter(url: string): SiteAdapter {
   return ADAPTERS.find((a) => a.matches(url)) ?? genericAdapter;
@@ -175,7 +252,8 @@ export function resolveAdapter(url: string): SiteAdapter {
 export function detectFields(url: string): { fields: DetectedField[]; ats: AtsPlatform } {
   const adapter = resolveAdapter(url);
   const root = adapter.formRoot?.() ?? document;
-  let fields = scanDomFields(root);
+  const useDeep = adapter.platform === "smartrecruiters" || adapter.platform === "generic";
+  let fields = scanDomFields(root, useDeep);
   if (adapter.enhance) fields = adapter.enhance(fields);
   return { fields, ats: adapter.platform };
 }
