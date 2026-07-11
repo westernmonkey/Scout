@@ -32,14 +32,6 @@ export const TOP_FEED_SOURCES: FeedSourceConfig[] = [
     priority: 2,
   },
   {
-    id: "speedyapply-ai",
-    name: "SpeedyApply AI 2026",
-    feedUrl: "https://raw.githubusercontent.com/speedyapply/2026-AI-College-Jobs/main/README.md",
-    format: "speedyapply-md",
-    queueSource: "speedyapply-ai",
-    priority: 3,
-  },
-  {
     id: "zapply-internships",
     name: "Zapply Internships 2026",
     feedUrl: "https://raw.githubusercontent.com/zapplyjobs/Internships-2026/main/README.md",

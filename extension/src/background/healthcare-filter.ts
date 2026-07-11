@@ -28,12 +28,16 @@ export const DATA_ENGINEER_RE =
 export const DATA_ANALYST_RE =
   /\b(data analyst|business analyst|analytics intern|bi analyst|business intelligence|data science intern|reporting analyst|insights analyst|research analyst)\b/i;
 
+/** Quant / trading role signals — excluded unless at a healthtech company. */
+export const QUANT_ROLE_RE =
+  /\b(quantitative developer|quant developer|quant intern|quantitative analyst|quant analyst|quantitative researcher|quant researcher|quant trading|quantitative engineer|quant engineer|algorithmic trading|quantitative research|quant research)\b/i;
+
 /** Fintech / payments / trading company signals — excluded from queue. */
 export const FINTECH_COMPANY_RE =
   /\b(stripe|square|block|paypal|venmo|plaid|robinhood|coinbase|affirm|klarna|brex|ramp|mercury|chime|sofi|wise|revolut|nubank|adyen|marqeta|linkit|intuit|quickbooks|turbotax|credit karma|nerdwallet|cash app|checkout\.com|worldpay|fiserv|n26|monzo|starling|binance|kraken|lendingclub|upstart|better\.com|rocket mortgage|goldman sachs|jpmorgan|jp morgan|morgan stanley|citadel|two sigma|jane street|de shaw|blackrock|visa|mastercard|american express|amex|capital one|wells fargo|bank of america|barclays|fidelity|schwab|etrade|e trade|bill\.com|bill com|toast tab|toasttab|fintech|fin tech|neobank|digital bank|cryptocurrency|crypto exchange|investment bank|payment processor|payments platform|trading firm|quant firm|hedge fund)\b/i;
 
-/** Sources that are already healthcare-curated upstream. */
-const HEALTHCARE_FEED_SOURCES = new Set<RawQueueCandidate["source"]>(["ziprecruiter", "speedyapply-ai"]);
+/** Sources that are healthcare-curated upstream (not general job feeds). */
+const HEALTHCARE_FEED_SOURCES = new Set<RawQueueCandidate["source"]>(["ziprecruiter"]);
 
 /** Product Management focused feed sources. */
 const PM_FEED_SOURCES = new Set<RawQueueCandidate["source"]>(["jobright-pm"]);
@@ -70,6 +74,10 @@ export function isDataEngineerRole(candidate: { role: string }): boolean {
   return DATA_ENGINEER_RE.test(candidate.role);
 }
 
+export function isQuantRole(candidate: { role: string }): boolean {
+  return QUANT_ROLE_RE.test(candidate.role);
+}
+
 export function isFintechCompany(candidate: { company: string; role: string; url: string }): boolean {
   const inferred = inferCompanyFromUrl(candidate.url);
   const blob = `${candidate.company} ${inferred} ${candidate.url}`.toLowerCase();
@@ -91,6 +99,7 @@ export function shouldExcludeFromQueue(candidate: {
   source?: RawQueueCandidate["source"];
 }): boolean {
   if (isFintechCompany(candidate)) return true;
+  if (isQuantRole(candidate) && !isHealthtechCompany(candidate)) return true;
   if (isDataEngineerRole(candidate) && !isHealthtechCompany(candidate)) return true;
   return false;
 }
@@ -116,9 +125,10 @@ export function isHealthcareCandidate(candidate: {
   url: string;
   source?: RawQueueCandidate["source"];
 }): boolean {
-  if (candidate.source && HEALTHCARE_FEED_SOURCES.has(candidate.source)) return true;
   if (isTargetCompany(candidate)) return true;
-  return hasHealthcareSignal(candidate);
+  if (isHealthtechCompany(candidate)) return true;
+  if (candidate.source && HEALTHCARE_FEED_SOURCES.has(candidate.source)) return true;
+  return false;
 }
 
 /**
@@ -139,6 +149,7 @@ export function healthcarePriority(candidate: RawQueueCandidate): number {
   const isSwe = isSweRole(candidate);
   const isDataAnalyst = isDataAnalystRole(candidate);
   const isDataEng = isDataEngineerRole(candidate);
+  const isQuant = isQuantRole(candidate);
   const isHealthcareFeed = candidate.source && HEALTHCARE_FEED_SOURCES.has(candidate.source);
   const isPmFeed = candidate.source && PM_FEED_SOURCES.has(candidate.source);
   const isTarget = isTargetCompany(candidate);
@@ -161,7 +172,7 @@ export function healthcarePriority(candidate: RawQueueCandidate): number {
   if (isSwe && hasHealthcare) return 7;
 
   // Data analyst / data engineer roles sink to bottom unless at a healthtech target company
-  if ((isDataAnalyst || isDataEng) && !isTarget) return 9;
+  if ((isDataAnalyst || isDataEng || isQuant) && !isTarget) return 9;
 
   return 8;
 }

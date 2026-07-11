@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { QueueItem, QueueState } from "@shared/types";
 import type { ApplicationLogEntry } from "@shared/messages";
 import { sendMessage } from "../lib/messaging";
+import { shouldExcludeFromQueue } from "../background/healthcare-filter";
 import mascotUrl from "../popup/mascot.svg";
 import { Badge, Button, EmptyState, Stat, Toast } from "../ui/components";
 import { copyToClipboard, formatJobUrl } from "../ui/format";
@@ -157,7 +158,9 @@ export function QueueResultsApp() {
   }
 
   const allItems = queue?.items ?? [];
-  const activeItems = allItems.filter((i) => !i.submitted && !i.notApplied);
+  const activeItems = allItems.filter(
+    (i) => !i.submitted && !i.notApplied && !shouldExcludeFromQueue(i),
+  );
   const archiveItems = allItems.filter((i) => i.submitted || i.notApplied);
   const pending = activeItems.filter((i) => i.status === "pending").length;
   const opened = activeItems.filter((i) => i.status === "opened" || i.status === "filled").length;
