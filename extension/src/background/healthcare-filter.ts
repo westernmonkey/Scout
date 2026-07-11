@@ -1,5 +1,5 @@
 import type { RawQueueCandidate } from "@shared/types";
-import { isTargetCompany } from "./target-companies";
+import { inferCompanyFromUrl, isTargetCompany } from "./target-companies";
 
 /** US location signals for queue pre-filtering. */
 const US_HINT =
@@ -18,11 +18,19 @@ export const PRODUCT_ROLE_RE =
 
 /** SWE / Engineering role signals. */
 export const SWE_ROLE_RE =
-  /\b(software engineer|swe|software develop|frontend|front-end|backend|back-end|full stack|fullstack|mobile engineer|ios engineer|android engineer|devops|sre|site reliability|platform engineer|infrastructure engineer|data engineer|ml engineer|machine learning engineer|systems engineer)\b/i;
+  /\b(software engineer|swe|software develop|frontend|front-end|backend|back-end|full stack|fullstack|mobile engineer|ios engineer|android engineer|devops|sre|site reliability|platform engineer|infrastructure engineer|ml engineer|machine learning engineer|systems engineer)\b/i;
+
+/** Data engineering role signals (excluded unless at a healthtech company). */
+export const DATA_ENGINEER_RE =
+  /\b(data engineer|data engineering|data eng\b|analytics engineer|etl engineer|pipeline engineer|data platform engineer|big data engineer|data infrastructure engineer)\b/i;
 
 /** Data / business analyst role signals (deprioritized in queue). */
 export const DATA_ANALYST_RE =
   /\b(data analyst|business analyst|analytics intern|bi analyst|business intelligence|data science intern|reporting analyst|insights analyst|research analyst)\b/i;
+
+/** Fintech / payments / trading company signals — excluded from queue. */
+export const FINTECH_COMPANY_RE =
+  /\b(stripe|square|block|paypal|venmo|plaid|robinhood|coinbase|affirm|klarna|brex|ramp|mercury|chime|sofi|wise|revolut|nubank|adyen|marqeta|linkit|intuit|quickbooks|turbotax|credit karma|nerdwallet|cash app|checkout\.com|worldpay|fiserv|n26|monzo|starling|binance|kraken|lendingclub|upstart|better\.com|rocket mortgage|goldman sachs|jpmorgan|jp morgan|morgan stanley|citadel|two sigma|jane street|de shaw|blackrock|visa|mastercard|american express|amex|capital one|wells fargo|bank of america|barclays|fidelity|schwab|etrade|e trade|bill\.com|bill com|toast tab|toasttab|fintech|fin tech|neobank|digital bank|cryptocurrency|crypto exchange|investment bank|payment processor|payments platform|trading firm|quant firm|hedge fund)\b/i;
 
 /** Sources that are already healthcare-curated upstream. */
 const HEALTHCARE_FEED_SOURCES = new Set<RawQueueCandidate["source"]>(["ziprecruiter", "speedyapply-ai"]);
@@ -58,6 +66,50 @@ export function isDataAnalystRole(candidate: { role: string }): boolean {
   return DATA_ANALYST_RE.test(candidate.role) && !PRODUCT_ROLE_RE.test(candidate.role);
 }
 
+export function isDataEngineerRole(candidate: { role: string }): boolean {
+  return DATA_ENGINEER_RE.test(candidate.role);
+}
+
+export function isFintechCompany(candidate: { company: string; role: string; url: string }): boolean {
+  const inferred = inferCompanyFromUrl(candidate.url);
+  const blob = `${candidate.company} ${inferred} ${candidate.url}`.toLowerCase();
+  return FINTECH_COMPANY_RE.test(blob);
+}
+
+/** True when the employer is a known healthtech target or has healthcare signals in the company name. */
+export function isHealthtechCompany(candidate: { company: string; role: string; url: string }): boolean {
+  if (isTargetCompany(candidate)) return true;
+  const companyBlob = `${candidate.company} ${inferCompanyFromUrl(candidate.url)}`;
+  return HEALTHCARE_SIGNAL_RE.test(companyBlob);
+}
+
+/** Hard exclusions applied when building the queue from feeds/radar/ATS. */
+export function shouldExcludeFromQueue(candidate: {
+  company: string;
+  role: string;
+  url: string;
+  source?: RawQueueCandidate["source"];
+}): boolean {
+  if (isFintechCompany(candidate)) return true;
+  if (isDataEngineerRole(candidate) && !isHealthtechCompany(candidate)) return true;
+  return false;
+}
+
+/** Remove excluded roles from the active queue; keep applied/archive items for history. */
+export function pruneExcludedQueueItems<T extends {
+  company: string;
+  role: string;
+  url: string;
+  source?: RawQueueCandidate["source"];
+  submitted?: boolean;
+  notApplied?: boolean;
+}>(items: T[]): T[] {
+  return items.filter((item) => {
+    if (item.submitted || item.notApplied) return true;
+    return !shouldExcludeFromQueue(item);
+  });
+}
+
 export function isHealthcareCandidate(candidate: {
   company: string;
   role: string;
@@ -86,6 +138,7 @@ export function healthcarePriority(candidate: RawQueueCandidate): number {
   const isProduct = isProductRole(candidate);
   const isSwe = isSweRole(candidate);
   const isDataAnalyst = isDataAnalystRole(candidate);
+  const isDataEng = isDataEngineerRole(candidate);
   const isHealthcareFeed = candidate.source && HEALTHCARE_FEED_SOURCES.has(candidate.source);
   const isPmFeed = candidate.source && PM_FEED_SOURCES.has(candidate.source);
   const isTarget = isTargetCompany(candidate);
@@ -107,8 +160,8 @@ export function healthcarePriority(candidate: RawQueueCandidate): number {
   // SWE with healthcare signal = fourth tier
   if (isSwe && hasHealthcare) return 7;
 
-  // Data analyst roles sink to bottom unless at a healthtech target company
-  if (isDataAnalyst && !isTarget) return 9;
+  // Data analyst / data engineer roles sink to bottom unless at a healthtech target company
+  if ((isDataAnalyst || isDataEng) && !isTarget) return 9;
 
   return 8;
 }

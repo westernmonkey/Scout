@@ -1,7 +1,7 @@
 import type { RawQueueCandidate } from "@shared/types";
 import { normalizeUrl } from "@shared/queue";
 import { fetchDirectAtsCandidates } from "./direct-ats-sources";
-import { isHealthcareCandidate, isUsLocation } from "./healthcare-filter";
+import { isHealthcareCandidate, isUsLocation, shouldExcludeFromQueue } from "./healthcare-filter";
 import { isInternTitle, isPhdOpening } from "./intern-title";
 import { inferCompanyFromUrl, resolveTargetCompany } from "./target-companies";
 import { isJobPostingLive } from "./job-liveness";
@@ -46,6 +46,7 @@ function prefilterCandidates(raw: RawQueueCandidate[]): { kept: RawQueueCandidat
     if (isPhdOpening(c.role)) continue;
     if (!isInternTitle(c.role)) continue;
     if (!isUsLocation(c.locations)) continue;
+    if (shouldExcludeFromQueue(c)) continue;
     if (!isHealthcareCandidate({ company: c.company, role: c.role, url: c.url, source: c.source })) continue;
     kept.push(withResolvedCompany(c));
   }

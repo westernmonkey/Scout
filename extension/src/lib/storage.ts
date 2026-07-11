@@ -2,6 +2,7 @@ import { emptyProfile, migrateProfile, type UserProfile } from "@shared/field-sc
 import type { ApplicationLogEntry, TelemetryEntry } from "@shared/messages";
 import type { QueueItem, QueueItemStatus, QueueState } from "@shared/types";
 import { dedupeQueueItems, normalizeUrl, queueCounts } from "@shared/queue";
+import { pruneExcludedQueueItems } from "../background/healthcare-filter";
 
 const PROFILE_KEY = "userProfile";
 const APP_LOG_KEY = "applicationLog";
@@ -246,7 +247,8 @@ export async function getTelemetry(): Promise<TelemetryEntry[]> {
 export async function getQueue(): Promise<QueueState> {
   const data = await chrome.storage.local.get(QUEUE_KEY);
   const queue = (data[QUEUE_KEY] as QueueState) ?? emptyQueue();
-  const items = dedupeQueueItems(queue.items);
+  const deduped = dedupeQueueItems(queue.items);
+  const items = pruneExcludedQueueItems(deduped);
   if (items.length !== queue.items.length) {
     const cleaned = { ...queue, items };
     await saveQueue(cleaned);
