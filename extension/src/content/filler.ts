@@ -1,4 +1,5 @@
 import type { FillPlan, FillResult, MatchedField } from "@shared/types";
+import type { StoredResumeFile } from "../lib/storage";
 import { queryAllDeep, queryDeep } from "./dom-utils";
 
 const SUBMIT_SELECTOR = "button[type='submit'], input[type='submit'], [data-automation-id*='submit'], button[name*='submit' i]";
@@ -106,6 +107,29 @@ function valueAliases(value: string): string[] {
   }
   if (v === "landline") {
     aliases.push("landline", "home phone", "home");
+  }
+  if (
+    v.includes("company website")
+    || v.includes("careers page")
+    || v.includes("career site")
+    || v.includes("career page")
+    || v === "website"
+  ) {
+    aliases.push(
+      "company website",
+      "careers page",
+      "career page",
+      "career site",
+      "careers site",
+      "company career page",
+      "company careers page",
+      "company careers site",
+      "employer website",
+      "our website",
+      "website",
+      "online",
+      "internet",
+    );
   }
   return [...new Set(aliases)];
 }
@@ -273,13 +297,35 @@ function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: strin
     : HTMLInputElement.prototype;
   const desc = Object.getOwnPropertyDescriptor(proto, "value");
   el.focus();
-  if (desc?.set) desc.set.call(el, value);
-  else el.value = value;
-  // React / ATS controlled inputs listen for these synthetic events (Jotofiller / AutoApplyMax pattern).
-  el.dispatchEvent(new InputEvent("input", { bubbles: true, cancelable: true, inputType: "insertText", data: value }));
+  try {
+    el.select();
+  } catch {
+    /* some ATS inputs reject select() */
+  }
+
+  // Prefer the browser editing pipeline — React/Workday controlled inputs commit this reliably.
+  if (typeof document.execCommand === "function") {
+    const inserted = document.execCommand("insertText", false, value);
+    if (inserted && el.value === value) {
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      return;
+    }
+  }
+
+  // React 16+ ignores synthetic input unless the value tracker sees a real change.
+  const tracker = (el as HTMLInputElement & { _valueTracker?: { setValue: (v: string) => void } })._valueTracker;
+  if (tracker) tracker.setValue(el.value);
+  if (desc?.set) {
+    desc.set.call(el, "");
+    if (tracker) tracker.setValue("");
+    desc.set.call(el, value);
+  } else {
+    el.value = value;
+  }
+  el.dispatchEvent(new InputEvent("input", { bubbles: true, cancelable: true, inputType: "insertFromPaste", data: value }));
   el.dispatchEvent(new Event("change", { bubbles: true }));
   el.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: "Unidentified" }));
-  el.dispatchEvent(new Event("blur", { bubbles: true }));
+  // Do not blur here — immediate blur races ATS validation before React/Workday commits state.
 }
 
 function parseDateValue(value: string): Date | null {
@@ -420,7 +466,27 @@ async function fillText(el: Element, value: string): Promise<boolean> {
   html.scrollIntoView({ block: "center", behavior: "instant" });
   await sleep(jitter(30, 80));
   setNativeValue(html, value);
-  await sleep(jitter());
+  await sleep(jitter(60, 120));
+
+  if (html.value !== value) {
+    // Slow path for stubborn Workday/React inputs: clear then type.
+    html.focus();
+    try {
+      html.select();
+    } catch {
+      /* ignore */
+    }
+    document.execCommand?.("selectAll", false);
+    document.execCommand?.("delete", false);
+    for (const ch of value) {
+      document.execCommand?.("insertText", false, ch);
+      html.dispatchEvent(new InputEvent("input", { bubbles: true, cancelable: true, inputType: "insertText", data: ch }));
+      await sleep(8);
+    }
+    html.dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(jitter(40, 90));
+  }
+
   return html.value === value || html.value.includes(value.slice(0, 4));
 }
 
@@ -476,6 +542,23 @@ function optionsForReactSelect(input: HTMLInputElement | null, container: Elemen
   );
 }
 
+function reactSelectHasValue(container: Element | null, value: string): boolean {
+  if (!container) return false;
+  const selected =
+    container.querySelector(".select__single-value, [class*='select__single-value'], [class*='singleValue']") ??
+    container.querySelector(".select__value-container, [class*='select__value-container'], [class*='ValueContainer']");
+  const text = selected?.textContent?.trim() || "";
+  return Boolean(text) && optionScore(text, value) >= 0.5;
+}
+
+async function waitForReactSelectValue(container: Element | null, value: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (reactSelectHasValue(container, value)) return true;
+    await sleep(50);
+  }
+  return false;
+}
+
 async function fillReactSelect(near: Element, value: string): Promise<boolean> {
   const container =
     near.closest("[class*='select__container'], .select-shell, [class*='react-select'], .field") ??
@@ -526,20 +609,29 @@ async function fillReactSelect(near: Element, value: string): Promise<boolean> {
   const option = pickBestOption(options, (o) => o.textContent || "", value);
   if (option) {
     selectOptionByPointer(option as HTMLElement);
-    await sleep(jitter());
-    return true;
+    if (await waitForReactSelectValue(container, value)) return true;
+
+    // Some React Select builds intermittently ignore a synthetic pointer chain.
+    // Retry through HTMLElement.click(), but only report success after the value is rendered.
+    if (option.isConnected) {
+      (option as HTMLElement).click();
+      if (await waitForReactSelectValue(container, value)) return true;
+    }
   }
 
-  // Keyboard fallback: after typing, react-select highlights the first match; Enter commits it.
+  // Keyboard fallback: after filtering, ArrowDown + Enter commits the first matching option.
   if (input && options.length > 0) {
+    input.focus();
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", code: "ArrowDown", bubbles: true, cancelable: true }));
+    input.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowDown", code: "ArrowDown", bubbles: true }));
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     input.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true, cancelable: true }));
-    await sleep(jitter());
-    return true;
+    if (await waitForReactSelectValue(container, value)) return true;
   }
 
-  // Give up cleanly so the menu doesn't stay open and block the page.
+  // Give up cleanly instead of claiming success and leaving the menu over later fields.
   (input ?? control ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  closeOpenMenus();
   return false;
 }
 
@@ -626,19 +718,59 @@ function guardNoAutoSubmit(): void {
   });
 }
 
-function shouldAttemptFill(m: MatchedField): boolean {
-  if (m.field.isFile) return false;
+function isResumeUploadField(m: MatchedField): boolean {
+  if (!m.field.isFile) return false;
+  const signals = normalize(
+    `${m.field.label} ${m.field.name} ${m.field.ariaLabel} ${m.field.section} ${m.field.selector}`,
+  );
+  if (/cover letter|portfolio|photo|image|transcript|certificate/.test(signals)) return false;
+  return /\bresume\b|\bcv\b|curriculum vitae/.test(signals);
+}
+
+function base64ToBytes(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+async function fillFileUpload(el: Element, stored: StoredResumeFile): Promise<boolean> {
+  const input = el as HTMLInputElement;
+  if (input.type !== "file" || input.disabled) return false;
+  const file = new File(
+    [base64ToBytes(stored.base64)],
+    stored.fileName,
+    { type: stored.mimeType, lastModified: stored.lastModified },
+  );
+  const transfer = new DataTransfer();
+  transfer.items.add(file);
+  input.files = transfer.files;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  await sleep(jitter(100, 220));
+  return input.files?.length === 1 && input.files[0]?.name === stored.fileName;
+}
+
+function shouldAttemptFill(m: MatchedField, resumeAvailable = false): boolean {
+  if (m.field.isFile) return resumeAvailable && isResumeUploadField(m);
   if (m.bucket === "autofill") return true;
   if (m.bucket === "review" && !m.field.isTextarea && m.value) return true;
   return false;
 }
 
-async function fillOne(m: MatchedField): Promise<{ ok: boolean; message: string }> {
+async function fillOne(
+  m: MatchedField,
+  resumeFile: StoredResumeFile | null,
+): Promise<{ ok: boolean; message: string }> {
   const el = queryDeep(document, m.field.selector);
   if (!el) return { ok: false, message: `element not found: ${m.field.selector}` };
-  if (!shouldAttemptFill(m)) return { ok: false, message: "skipped (review/file/essay)" };
+  if (!shouldAttemptFill(m, Boolean(resumeFile))) return { ok: false, message: "skipped (review/file/essay)" };
 
   try {
+    if (m.field.isFile && resumeFile) {
+      const ok = await fillFileUpload(el, resumeFile);
+      return { ok, message: ok ? `attached ${resumeFile.fileName}` : `resume attach failed for ${resumeFile.fileName}` };
+    }
     if (m.field.inputType === "radio") {
       const ok = await fillRadio(el, m.value);
       return { ok, message: ok ? "filled radio" : `radio option not found for "${m.value}"` };
@@ -673,23 +805,30 @@ async function fillOne(m: MatchedField): Promise<{ ok: boolean; message: string 
   }
 }
 
-export async function executeFillPlan(plan: FillPlan): Promise<FillResult> {
+export async function executeFillPlan(
+  plan: FillPlan,
+  resumeFile: StoredResumeFile | null = null,
+): Promise<FillResult> {
   guardNoAutoSubmit();
   const details: FillResult["details"] = [];
   let filled = 0, failed = 0;
+  const resumeAvailable = Boolean(resumeFile);
 
-  const toFill = [...plan.matched, ...plan.review.filter(shouldAttemptFill)];
+  const toFill = [
+    ...plan.matched.filter((m) => shouldAttemptFill(m, resumeAvailable)),
+    ...plan.review.filter((m) => shouldAttemptFill(m, resumeAvailable)),
+  ];
 
   for (const m of toFill) {
     closeOpenMenus();
-    const r = await fillOne(m);
+    const r = await fillOne(m, resumeFile);
     details.push({ fieldId: m.field.id, status: r.ok ? "filled" : "failed", message: r.message });
     if (r.ok) filled++;
     else failed++;
   }
 
   const skipped = plan.unmatched.length
-    + plan.review.filter((r) => !shouldAttemptFill(r)).length
+    + plan.review.filter((r) => !shouldAttemptFill(r, resumeAvailable)).length
     + plan.matched.filter((m) => !toFill.includes(m)).length;
 
   return { filled, failed, skipped, review: plan.review.length, details };

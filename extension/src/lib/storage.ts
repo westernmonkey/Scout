@@ -10,6 +10,53 @@ const TELEMETRY_KEY = "telemetry";
 const QUEUE_KEY = "internshipQueue";
 const MANUAL_URLS_KEY = "manualJobrightUrls";
 const LEARNED_PATTERNS_KEY = "learnedFillPatterns";
+const RESUME_FILE_KEY = "storedResumeFile";
+const MAX_RESUME_FILE_BYTES = 8 * 1024 * 1024;
+
+export interface StoredResumeFile {
+  fileName: string;
+  mimeType: string;
+  base64: string;
+  size: number;
+  lastModified: number;
+  savedAt: string;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
+export async function saveResumeFile(file: File): Promise<StoredResumeFile> {
+  if (file.size > MAX_RESUME_FILE_BYTES) {
+    throw new Error("Resume must be 8 MB or smaller.");
+  }
+  const stored: StoredResumeFile = {
+    fileName: file.name,
+    mimeType: file.type || "application/octet-stream",
+    base64: bytesToBase64(new Uint8Array(await file.arrayBuffer())),
+    size: file.size,
+    lastModified: file.lastModified,
+    savedAt: new Date().toISOString(),
+  };
+  await chrome.storage.local.set({ [RESUME_FILE_KEY]: stored });
+  return stored;
+}
+
+export async function getResumeFile(): Promise<StoredResumeFile | null> {
+  const data = await chrome.storage.local.get(RESUME_FILE_KEY);
+  const stored = data[RESUME_FILE_KEY] as Partial<StoredResumeFile> | undefined;
+  if (!stored?.fileName || !stored.base64) return null;
+  return stored as StoredResumeFile;
+}
+
+export async function clearResumeFile(): Promise<void> {
+  await chrome.storage.local.remove(RESUME_FILE_KEY);
+}
 
 export interface LearnedPattern {
   questionPattern: string;
@@ -62,6 +109,7 @@ const PROFILE_SEED = {
   workAuthorization: {
     authorized: "Yes",
     requiresSponsorship: "No",
+    howDidYouHear: "Company website",
   },
   eeo: {
     enabled: true,
@@ -166,6 +214,10 @@ function applySeedIfMissing(profile: UserProfile): UserProfile {
     next.workAuthorization.requiresSponsorship,
     PROFILE_SEED.workAuthorization.requiresSponsorship,
   );
+  next.workAuthorization.howDidYouHear = fillIfBlank(
+    next.workAuthorization.howDidYouHear,
+    PROFILE_SEED.workAuthorization.howDidYouHear,
+  );
   next.eeo.enabled = PROFILE_SEED.eeo.enabled;
   if (shouldReplaceEeoValue(next.eeo.raceEthnicity)) next.eeo.raceEthnicity = PROFILE_SEED.eeo.raceEthnicity;
   if (shouldReplaceEeoValue(next.eeo.veteranStatus)) next.eeo.veteranStatus = PROFILE_SEED.eeo.veteranStatus;
@@ -201,6 +253,7 @@ export async function saveProfile(profile: UserProfile): Promise<void> {
 
 export async function resetProfile(): Promise<UserProfile> {
   const profile = emptyProfile();
+  await clearResumeFile();
   await saveProfile(profile);
   return profile;
 }

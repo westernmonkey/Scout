@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { EducationEntry, UserProfile, WorkHistoryEntry } from "@shared/field-schema";
 import { sendMessage } from "../lib/messaging";
-import { exportProfileJson, importProfileJson } from "../lib/storage";
+import { exportProfileJson, importProfileJson, saveResumeFile } from "../lib/storage";
 import { parseResume, checkBackendHealth } from "../lib/api";
 import { Button, Card, Spinner, Toast } from "../ui/components";
 import {
@@ -117,14 +117,26 @@ export function OptionsApp() {
   }
 
   async function onResume(file: File) {
-    setErr(""); setMsg("Parsing resume…");
+    setErr(""); setMsg("Saving resume locally…");
+    let fileSaved = false;
     try {
-      const parsed = await parseResume(file);
-      setProfile({
+      await saveResumeFile(file);
+      fileSaved = true;
+      const uploadedAt = new Date().toISOString();
+      const withResume: UserProfile = {
         ...profile!,
-        schemaVersion: profile!.schemaVersion,
-        resume: { fileName: file.name, parsedText: parsed.text, parsedAt: new Date().toISOString() },
-        skills: [...new Set([...profile!.skills, ...parsed.skills])],
+        resume: { fileName: file.name, parsedText: "", parsedAt: uploadedAt },
+      };
+      setProfile(withResume);
+      await sendMessage("SAVE_PROFILE", { profile: withResume });
+
+      setMsg("Resume saved locally. Parsing profile details…");
+      const parsed = await parseResume(file);
+      const nextProfile: UserProfile = {
+        ...withResume,
+        schemaVersion: withResume.schemaVersion,
+        resume: { fileName: file.name, parsedText: parsed.text, parsedAt: uploadedAt },
+        skills: [...new Set([...withResume.skills, ...parsed.skills])],
         education: parsed.education.map((e, i) => ({
           id: `edu-${i}`,
           school: e.school,
@@ -138,15 +150,22 @@ export function OptionsApp() {
           id: `work-${i}`,
           company: w.company,
           title: w.title,
+          location: "",
           startDate: w.startDate,
           endDate: w.endDate,
           description: w.description,
           current: false,
         })),
-      });
-      setMsg("Resume parsed. Review extracted fields before applying.");
+      };
+      setProfile(nextProfile);
+      await sendMessage("SAVE_PROFILE", { profile: nextProfile });
+      setMsg("Resume saved locally and ready to auto-attach. Review extracted fields if needed.");
     } catch (e) {
-      setErr(String(e));
+      setErr(
+        fileSaved
+          ? `Resume is saved and ready to auto-attach, but parsing failed: ${String(e)}`
+          : String(e),
+      );
     }
   }
 
@@ -205,6 +224,7 @@ export function OptionsApp() {
               <Field label="Authorized to work" value={profile.workAuthorization.authorized} onChange={(v) => updateWork("authorized", v)} />
               <Field label="Requires sponsorship" value={profile.workAuthorization.requiresSponsorship} onChange={(v) => updateWork("requiresSponsorship", v)} />
               <Field label="Willing to relocate" value={profile.workAuthorization.willingToRelocate} onChange={(v) => updateWork("willingToRelocate", v)} />
+              <Field label="How did you hear" value={profile.workAuthorization.howDidYouHear} onChange={(v) => updateWork("howDidYouHear", v)} placeholder="Company website" />
               <Field label="Start date" value={profile.workAuthorization.startDate} onChange={(v) => updateWork("startDate", v)} />
               <Field label="Salary expectation" value={profile.workAuthorization.salaryExpectation} onChange={(v) => updateWork("salaryExpectation", v)} />
             </div>
@@ -302,7 +322,7 @@ export function OptionsApp() {
             >
               <IconFile size={24} />
               <p>{profile.resume.fileName || "Drop resume here or click to upload"}</p>
-              <span>PDF, TXT, DOC, DOCX</span>
+              <span>{profile.resume.fileName ? "Saved locally • auto-attaches during Start fill" : "PDF, TXT, DOC, DOCX"}</span>
             </div>
             <input ref={fileInputRef} hidden type="file" accept=".pdf,.txt,.doc,.docx" onChange={(e) => e.target.files?.[0] && onResume(e.target.files[0])} />
             <label className="opt-field">

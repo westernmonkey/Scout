@@ -53,8 +53,8 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
         const payload = message.payload as { plan?: FillPlan };
         const plan = payload?.plan ?? lastPlan;
         if (!plan) throw new Error("no fill plan available");
-        const result = await executeFillPlan(plan);
-        const { logApplication } = await import("../lib/storage");
+        const { getResumeFile, logApplication } = await import("../lib/storage");
+        const result = await executeFillPlan(plan, await getResumeFile());
         await logApplication({
           company: extractCompanyName(),
           role: extractRoleTitle(),

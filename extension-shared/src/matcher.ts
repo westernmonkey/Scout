@@ -80,11 +80,26 @@ function levenshtein(a: string, b: string): number {
   return dp[m]![n]!;
 }
 
+function hasWordBoundaryMatch(haystack: string, needle: string): boolean {
+  if (!needle) return false;
+  // Require whole-token matches so "unit" does not hit "United", "age" ≠ "page", etc.
+  const tokens = new Set(haystack.split(" ").filter(Boolean));
+  const needleTokens = needle.split(" ").filter(Boolean);
+  if (!needleTokens.length) return false;
+  return needleTokens.every((t) => tokens.has(t));
+}
+
 function fuzzyScore(a: string, b: string): number {
   const na = normalize(a), nb = normalize(b);
   if (!na || !nb) return 0;
   if (na === nb) return 1;
-  if (na.includes(nb) || nb.includes(na)) return 0.9;
+  // Prefer phrase containment only when every needle token is a full word in haystack.
+  // Raw includes() falsely maps addressLine2 "unit" → "United States…".
+  if (hasWordBoundaryMatch(na, nb) || hasWordBoundaryMatch(nb, na)) {
+    const shorter = Math.min(na.length, nb.length);
+    const longer = Math.max(na.length, nb.length);
+    return 0.85 + 0.1 * (shorter / longer);
+  }
   const overlap = tokenOverlap(na, nb);
   const maxLen = Math.max(na.length, nb.length);
   const lev = 1 - levenshtein(na, nb) / maxLen;
@@ -114,7 +129,27 @@ function inferDropdownAnswer(signals: string, profile: UserProfile): string | nu
   if (!s) return null;
 
   if (/terms|conditions|privacy policy|consent|certify|acknowledge/.test(s)) return "Yes";
-  if (/current work authorization status|work authorization status|authorized to work in the united states/.test(s)) {
+  // Former/current employee — always No unless the profile has a custom answer.
+  if (
+    /have you (ever )?worked|worked (for|at|here|there).*(before|previously|in the past|prior)|former\s+employee|previous(ly)?\s+employ|current employees?|employee\s+of|subsidiar|family\s+member|relative|conflict\s+of\s+interest/.test(
+      s,
+    )
+  ) {
+    return "No";
+  }
+  if (/how did you hear|where did you hear|referral source|source of (this )?application|how did you find/.test(s)) {
+    return profile.workAuthorization.howDidYouHear || "Company website";
+  }
+  // Yes/No work-auth questions (Greenhouse) must beat the long combined status string.
+  if (
+    /are you (legally )?authorized|legally authorized to work|authorized to work in the united states|right\s+to\s+work|work\s+permit|eligible\s+to\s+work/.test(
+      s,
+    ) &&
+    !/status|sponsorship|visa/.test(s)
+  ) {
+    return yesNoFromProfileValue(profile.workAuthorization.authorized) ?? "Yes";
+  }
+  if (/current work authorization status|work authorization status/.test(s)) {
     return workAuthorizationStatusAnswer(profile);
   }
   if (/gender identity|describe your gender|gender/.test(s)) return profile.eeo.gender || "Man";
@@ -124,7 +159,6 @@ function inferDropdownAnswer(signals: string, profile: UserProfile): string | nu
   if (/\brace\b|ethnicity|ethnic background/.test(s)) return profile.eeo.raceEthnicity || "Asian";
   if (/age\s*range|your\s+age|how\s+old/.test(s)) return profile.personal.ageRange || "18-20";
   if (/18\s+years|age\s+or\s+older|at\s+least\s+18/.test(s)) return "Yes";
-  if (/former\s+employee|employee\s+of|worked\s+for|family\s+member|relative|conflict\s+of\s+interest/.test(s)) return "No";
   if (/sponsor|sponsorship|visa/.test(s)) return yesNoFromProfileValue(profile.workAuthorization.requiresSponsorship) === "Yes" ? "Yes" : "No";
   if (/authorized|right\s+to\s+work|work\s+permit|legally\s+work|eligible\s+to\s+work/.test(s)) {
     return yesNoFromProfileValue(profile.workAuthorization.authorized) ?? "Yes";
@@ -472,21 +506,23 @@ export function matchField(field: DetectedField, profile: UserProfile): MatchedF
     };
   }
 
+  // Keep section out of general matching — "Address" section otherwise beats "City"
+  // and fills the street into the city field.
   const signals = [
     field.label,
     field.ariaLabel,
     field.placeholder,
     field.name,
-    field.section,
   ].filter(Boolean).join(" ");
+  const signalsWithSection = [signals, field.section].filter(Boolean).join(" ");
 
-  const workHistoryMatch = matchWorkExperienceField(field, profile, signals);
+  const workHistoryMatch = matchWorkExperienceField(field, profile, signalsWithSection);
   if (workHistoryMatch) return workHistoryMatch;
 
-  const educationMatch = matchEducationField(field, profile, signals);
+  const educationMatch = matchEducationField(field, profile, signalsWithSection);
   if (educationMatch) return educationMatch;
 
-  const dateMatch = matchDateField(field, profile, signals);
+  const dateMatch = matchDateField(field, profile, signalsWithSection);
   if (dateMatch) return dateMatch;
 
   const phoneMatch = matchPhoneField(field, profile, signals);
@@ -517,6 +553,7 @@ export function matchField(field: DetectedField, profile: UserProfile): MatchedF
 
   let bestKey: FieldKey | null = null;
   let bestScore = 0;
+  let bestLabelLen = 0;
   let bestReason = "";
 
   for (const def of CANONICAL_FIELDS) {
@@ -527,16 +564,23 @@ export function matchField(field: DetectedField, profile: UserProfile): MatchedF
     }
 
     let score = 0;
+    let matchedLabelLen = 0;
     for (const label of def.labels) {
-      score = Math.max(score, fuzzyScore(signals, label));
+      const s = fuzzyScore(signals, label);
+      if (s > score || (s === score && label.length > matchedLabelLen)) {
+        score = s;
+        matchedLabelLen = label.length;
+      }
     }
     if (def.autocomplete?.length && field.autocomplete) {
       if (def.autocomplete.includes(field.autocomplete)) score = Math.max(score, 0.95);
     }
     if (def.inputTypes?.includes(field.inputType)) score = Math.max(score, 0.6);
 
-    if (score > bestScore) {
+    // Prefer longer label hits when scores tie (avoids short aliases stealing fields).
+    if (score > bestScore || (score === bestScore && matchedLabelLen > bestLabelLen)) {
       bestScore = score;
+      bestLabelLen = matchedLabelLen;
       bestKey = def.key;
       bestReason = `matched label "${signals.slice(0, 40)}" -> ${def.key}`;
     }

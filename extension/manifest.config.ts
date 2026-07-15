@@ -33,7 +33,7 @@ export default defineManifest({
     48: "src/assets/icons/icon-48.png",
     128: "src/assets/icons/icon-128.png",
   },
-  permissions: ["activeTab", "storage", "scripting", "webNavigation"],
+  permissions: ["activeTab", "storage", "unlimitedStorage", "scripting", "webNavigation"],
   host_permissions: [...ATS_HOSTS, ...QUEUE_HOSTS],
   background: {
     service_worker: "src/background/service-worker.ts",

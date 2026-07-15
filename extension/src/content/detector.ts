@@ -73,13 +73,26 @@ function labelFor(el: Element): string {
   }
   const parentLabel = el.closest("label");
   if (parentLabel?.textContent) return parentLabel.textContent.replace(/\*/g, "").trim();
-  const field = el.closest(".field, .form-group, [class*='field']");
-  const lbl = field?.querySelector("label");
+  const field = el.closest(".field, .form-group, [class*='field'], [data-automation-id*='formField']");
+  const lbl = field?.querySelector("label, [data-automation-id*='label']");
   if (lbl?.textContent) return lbl.textContent.replace(/\*/g, "").trim();
-  const legend = el.closest("fieldset")?.querySelector("legend")?.textContent?.replace(/\*/g, "").trim();
-  if (legend && legend.length < 120) return legend;
+  // Prefer name / automation id / placeholder over generic section legends like "Address"
+  // (those caused City to inherit "Address" and fill with street address).
+  const autoId = html.getAttribute("data-automation-id") || "";
+  if (/address.?line.?1|address1|addressLine1|street/i.test(autoId) || /address.?line.?1|address1|street/i.test(html.name || "")) {
+    return "Address Line 1";
+  }
+  if (/address.?line.?2|address2|addressLine2/i.test(autoId) || /address.?line.?2|address2/i.test(html.name || "")) {
+    return "Address Line 2";
+  }
+  if (/\bcity\b/i.test(autoId) || /\bcity\b/i.test(html.name || "")) return "City";
+  if (/\bstate\b|province|region/i.test(autoId) || /\bstate\b|province/i.test(html.name || "")) return "State";
+  if (/postal|zip/i.test(autoId) || /postal|zip/i.test(html.name || "")) return "Postal Code";
   const placeholder = (html.placeholder || "").replace(/\*/g, "").trim();
   if (placeholder && placeholder.length < 80) return placeholder;
+  const legend = el.closest("fieldset")?.querySelector("legend")?.textContent?.replace(/\*/g, "").trim();
+  const genericSection = /^(address|contact|personal|personal information|education|experience|employment|additional information|application)$/i;
+  if (legend && legend.length < 120 && !genericSection.test(legend)) return legend;
   const prev = el.previousElementSibling;
   if (prev?.textContent && prev.textContent.length < 120) return prev.textContent.replace(/\*/g, "").trim();
   return labelFromComposedAncestors(el);

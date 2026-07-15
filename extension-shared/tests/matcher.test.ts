@@ -135,4 +135,60 @@ describe("matcher", () => {
     expect(m?.bucket).toBe("review");
     expect(m?.reason).toMatch(/profile empty/i);
   });
+
+  it("maps legally authorized Yes/No to workAuthorization, not addressLine2 unit", () => {
+    const p = emptyProfile();
+    p.workAuthorization.authorized = "Yes";
+    const dropdown: DetectedField = {
+      ...field("Are you legally authorized to work in the United States of America?"),
+      isCustomDropdown: true,
+      tag: "input",
+      inputType: "text",
+    };
+    const m = matchField(dropdown, p);
+    expect(m?.profileKey).toBe("workAuthorization");
+    expect(m?.value).toBe("Yes");
+    expect(m?.bucket).toBe("autofill");
+  });
+
+  it("does not treat United as address unit", () => {
+    const m = matchField(field("Country — United States of America"), profile);
+    expect(m?.profileKey).not.toBe("addressLine2");
+  });
+
+  it("maps City correctly even when section is Address", () => {
+    const p = emptyProfile();
+    p.personal.city = "Madison";
+    p.personal.addressLine1 = "835 W Dayton St";
+    const cityField: DetectedField = {
+      ...field("City"),
+      section: "Address",
+      isCustomDropdown: false,
+    };
+    const m = matchField(cityField, p);
+    expect(m?.profileKey).toBe("city");
+    expect(m?.value).toBe("Madison");
+  });
+
+  it("answers former-employee questions with No", () => {
+    const dropdown: DetectedField = {
+      ...field("Have you worked for Veracyte or any of its subsidiaries in the past?"),
+      isCustomDropdown: true,
+    };
+    const m = matchField(dropdown, emptyProfile());
+    expect(m?.value).toBe("No");
+    expect(m?.bucket).toBe("autofill");
+  });
+
+  it("answers how-did-you-hear with company website / careers", () => {
+    const p = emptyProfile();
+    p.workAuthorization.howDidYouHear = "Company website";
+    const dropdown: DetectedField = {
+      ...field("How did you hear about us?"),
+      isCustomDropdown: true,
+    };
+    const m = matchField(dropdown, p);
+    expect(m?.profileKey === "howDidYouHear" || m?.value === "Company website").toBe(true);
+    expect(m?.value).toMatch(/company website|careers/i);
+  });
 });
