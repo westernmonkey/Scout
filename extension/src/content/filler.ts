@@ -1,5 +1,5 @@
 import type { FillPlan, FillResult, MatchedField } from "@shared/types";
-import { queryDeep } from "./dom-utils";
+import { queryAllDeep, queryDeep } from "./dom-utils";
 
 const SUBMIT_SELECTOR = "button[type='submit'], input[type='submit'], [data-automation-id*='submit'], button[name*='submit' i]";
 
@@ -148,24 +148,25 @@ function closeOpenMenus(): void {
 function listboxForTrigger(trigger: HTMLElement): Element | null {
   const controls = trigger.getAttribute("aria-controls") || trigger.getAttribute("aria-owns");
   if (controls) {
-    const lb = document.getElementById(controls);
+    const lb = document.getElementById(controls) ?? queryDeep(document, `#${CSS.escape(controls)}`);
     if (lb) return lb;
   }
   const labelledBy = trigger.getAttribute("aria-labelledby");
   if (labelledBy) {
-    const lb = document.getElementById(labelledBy);
+    const lb = document.getElementById(labelledBy) ?? queryDeep(document, `#${CSS.escape(labelledBy)}`);
     if (lb?.getAttribute("role") === "listbox") return lb;
   }
-  return trigger.closest("[data-automation-id]")?.querySelector("[role='listbox']")
-    ?? trigger.parentElement?.querySelector("[role='listbox']")
+  return (trigger.closest("[data-automation-id]")?.querySelector("[role='listbox']") as Element | null)
+    ?? (trigger.parentElement?.querySelector("[role='listbox']") as Element | null)
     ?? null;
 }
 
 function dropdownOptions(trigger: HTMLElement): HTMLElement[] {
   const selectors = "[role='listbox'] [role='option'], [role='option'], [data-automation-id='menuItem'], [data-automation-id='promptOption'], [data-automation-id='promptLeafNode'], [role='listbox'] li";
   const listbox = listboxForTrigger(trigger);
-  const root = listbox ?? document;
-  return [...root.querySelectorAll<HTMLElement>(selectors)].filter((n) => {
+  const root: ParentNode = listbox ?? document;
+  const nodes = queryAllDeep(root, selectors) as HTMLElement[];
+  return nodes.filter((n) => {
     const text = n.textContent?.trim() || "";
     return text && !isPlaceholderOption(text) && n.getClientRects().length > 0;
   });
@@ -452,23 +453,23 @@ function optionsForReactSelect(input: HTMLInputElement | null, container: Elemen
   // Prefer the listbox this input actually controls (avoids grabbing another dropdown's menu).
   const listboxId = input?.getAttribute("aria-controls") || input?.getAttribute("aria-owns");
   if (listboxId) {
-    const listbox = document.getElementById(listboxId);
+    const listbox = document.getElementById(listboxId) ?? queryDeep(document, `#${CSS.escape(listboxId)}`);
     if (listbox) {
-      const scoped = [...listbox.querySelectorAll<HTMLElement>(selectors)];
+      const scoped = queryAllDeep(listbox, selectors) as HTMLElement[];
       if (scoped.length) return scoped;
-      if (listbox.getAttribute("role") === "option") return [listbox];
+      if (listbox.getAttribute("role") === "option") return [listbox as HTMLElement];
     }
   }
 
   // Menu may render inline within the container.
   const inlineMenu = container?.querySelector(".select__menu, [class*='select__menu']");
   if (inlineMenu) {
-    const scoped = [...inlineMenu.querySelectorAll<HTMLElement>(selectors)];
+    const scoped = queryAllDeep(inlineMenu, selectors) as HTMLElement[];
     if (scoped.length) return scoped;
   }
 
   // Fallback: any visible menu currently open in the document (portal-rendered).
-  return [...document.querySelectorAll<HTMLElement>(selectors)].filter(
+  return (queryAllDeep(document, selectors) as HTMLElement[]).filter(
     (o) => o.textContent?.trim() && o.getClientRects().length > 0,
   );
 }

@@ -95,25 +95,106 @@ function sectionFor(el: Element): string {
   return "";
 }
 
-function workdayExperienceSection(el: Element): string {
+const EXP_HEADING_RE = /work experience\s*(\d*)|employment\s*(\d*)|work history\s*(\d*)|job history\s*(\d*)|experience\s+(\d+)/i;
+
+function findExperienceHeading(el: Element): { text: string; index: number | null } | null {
   let node: Element | null = el;
   while (node) {
-    const headings = node.querySelectorAll("h1,h2,h3,h4,[data-automation-id*='title']");
+    const headings = node.querySelectorAll(
+      "h1,h2,h3,h4,h5,legend,[data-automation-id*='title'],[class*='section-title'],[class*='SectionTitle']",
+    );
     for (const h of headings) {
       const text = h.textContent?.replace(/\*/g, "").trim() || "";
-      if (/work experience\s*\d*|employment\s*\d*/i.test(text)) return text.slice(0, 60);
+      const m = text.match(EXP_HEADING_RE);
+      if (m) {
+        const num = Number(m[1] || m[2] || m[3] || m[4] || m[5] || "");
+        return {
+          text: text.slice(0, 60),
+          index: Number.isFinite(num) && num > 0 ? num - 1 : null,
+        };
+      }
     }
-    const automationId = node.getAttribute("data-automation-id") || "";
-    if (/workExperience|work-experience|employmentHistory/i.test(automationId)) {
+    const automationId = node.getAttribute("data-automation-id") || node.getAttribute("id") || "";
+    if (/workExperience|work-experience|employmentHistory|work_history|jobHistory/i.test(automationId)) {
       const title = node.querySelector("h3,h4,[data-automation-id*='title']")?.textContent?.replace(/\*/g, "").trim();
-      if (title) return title.slice(0, 60);
+      const m = title?.match(/(\d+)/);
+      return {
+        text: (title || "Work Experience").slice(0, 60),
+        index: m ? Number(m[1]) - 1 : null,
+      };
     }
-    node = node.parentElement;
+    if (node.parentElement) node = node.parentElement;
+    else {
+      const root = node.getRootNode();
+      if (root instanceof ShadowRoot) node = root.host;
+      else break;
+    }
   }
-  if (/my experience/i.test(document.title) || /my experience/i.test(document.body.innerText.slice(0, 500))) {
-    return "My Experience";
+  return null;
+}
+
+/** Assign experienceIndex by shared block ancestor when headings lack numbers. */
+function stampExperienceIndexes(fields: DetectedField[]): DetectedField[] {
+  const blockKeys = new Map<Element, number>();
+  let nextOrdinal = 0;
+
+  function experienceBlockFor(el: Element | null): Element | null {
+    if (!el) return null;
+    let node: Element | null = el;
+    while (node) {
+      const heading = findExperienceHeading(node);
+      if (heading) {
+        // Prefer a titled container if one exists nearby.
+        const container =
+          node.closest(
+            "[data-automation-id*='workExperience'], [data-automation-id*='employment'], [class*='experience'], [class*='Experience'], fieldset, section, article",
+          ) ?? node;
+        return container;
+      }
+      if (/workExperience|employmentHistory|work.history/i.test(node.getAttribute("data-automation-id") || "")) {
+        return node;
+      }
+      if (node.parentElement) node = node.parentElement;
+      else {
+        const root = node.getRootNode();
+        if (root instanceof ShadowRoot) node = root.host;
+        else break;
+      }
+    }
+    return null;
   }
-  return "";
+
+  return fields.map((f) => {
+    const el = queryDeep(document, f.selector);
+    if (!el) return f;
+
+    const heading = findExperienceHeading(el);
+    if (!heading && !/work experience|employment|my experience|job history|work history/i.test(f.section)) {
+      return f;
+    }
+
+    let experienceIndex = heading?.index ?? f.experienceIndex;
+    const block = experienceBlockFor(el);
+    if (experienceIndex == null && block) {
+      if (!blockKeys.has(block)) {
+        blockKeys.set(block, nextOrdinal++);
+      }
+      experienceIndex = blockKeys.get(block);
+    } else if (experienceIndex == null && heading) {
+      // Single unlabeled "My Experience" block → first entry only.
+      experienceIndex = 0;
+    }
+
+    const section =
+      heading?.text ||
+      (typeof experienceIndex === "number" ? `Work Experience ${experienceIndex + 1}` : f.section);
+
+    return {
+      ...f,
+      section: section || f.section,
+      experienceIndex,
+    };
+  });
 }
 
 function isVisible(el: Element): boolean {
@@ -130,7 +211,7 @@ function selectorFor(el: Element): string {
   return `[${FILL_ID_ATTR}="${fillId}"]`;
 }
 
-export function scanDomFields(root: ParentNode = document, deep = false): DetectedField[] {
+export function scanDomFields(root: ParentNode = document, deep = true): DetectedField[] {
   const nodes = deep
     ? queryAllDeep(root, FIELD_NODES_SELECTOR)
     : [...root.querySelectorAll(FIELD_NODES_SELECTOR)];
@@ -147,7 +228,11 @@ export function scanDomFields(root: ParentNode = document, deep = false): Detect
     const role = el.getAttribute("role") || "";
     const hasListboxPopup = el.getAttribute("aria-haspopup") === "listbox";
     const isWorkdayDropdown = tag === "button" && !!el.getAttribute("data-automation-id")?.includes("dropdown");
-    const isCustomDropdown = role === "combobox" || isReactSelect || hasListboxPopup || isWorkdayDropdown;
+    const isCustomControl =
+      /^(SR-|OC-)/i.test(el.tagName) ||
+      !!el.closest("sr-field, oc-field, [data-test*='dropdown']");
+    const isCustomDropdown =
+      role === "combobox" || isReactSelect || hasListboxPopup || isWorkdayDropdown || isCustomControl;
     out.push({
       id: stampElement(el),
       selector: selectorFor(el),
@@ -166,7 +251,7 @@ export function scanDomFields(root: ParentNode = document, deep = false): Detect
       isCustomDropdown,
     });
   });
-  return out;
+  return stampExperienceIndexes(out);
 }
 
 const greenhouseAdapter: SiteAdapter = {
@@ -196,11 +281,9 @@ const workdayAdapter: SiteAdapter = {
       const el = queryDeep(document, f.selector);
       const row = el?.closest("[data-automation-id*='formField']");
       const rowLabel = row?.querySelector("[data-automation-id*='label'], label")?.textContent?.replace(/\*/g, "").trim();
-      const expSection = el ? workdayExperienceSection(el) : "";
       return {
         ...f,
         label: rowLabel && (!f.label || f.label.length < 3) ? rowLabel : f.label,
-        section: expSection || f.section,
       };
     });
   },
@@ -217,15 +300,9 @@ const smartRecruitersAdapter: SiteAdapter = {
     return fields.map((f) => {
       const el = queryDeep(document, f.selector);
       const composedLabel = el ? labelFromComposedAncestors(el) : "";
-      const section =
-        f.section ||
-        (el ? sectionFor(el) : "") ||
-        document.querySelector("h1,h2")?.textContent?.trim().slice(0, 60) ||
-        "Application";
       return {
         ...f,
         label: composedLabel && (!f.label || f.label.length < 3) ? composedLabel : f.label,
-        section,
       };
     });
   },
@@ -252,8 +329,8 @@ export function resolveAdapter(url: string): SiteAdapter {
 export function detectFields(url: string): { fields: DetectedField[]; ats: AtsPlatform } {
   const adapter = resolveAdapter(url);
   const root = adapter.formRoot?.() ?? document;
-  const useDeep = adapter.platform === "smartrecruiters" || adapter.platform === "generic";
-  let fields = scanDomFields(root, useDeep);
+  let fields = scanDomFields(root, true);
   if (adapter.enhance) fields = adapter.enhance(fields);
+  fields = stampExperienceIndexes(fields);
   return { fields, ats: adapter.platform };
 }

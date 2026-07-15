@@ -147,17 +147,20 @@ function inferDropdownAnswer(signals: string, profile: UserProfile): string | nu
 }
 
 function parseWorkExperienceIndex(field: DetectedField, signals: string): number | null {
+  if (typeof field.experienceIndex === "number" && field.experienceIndex >= 0 && field.experienceIndex < 10) {
+    return field.experienceIndex;
+  }
   const blobs = [signals, field.name, field.label, field.section].filter(Boolean).join(" ");
   const patterns = [
     /work\s*experience\s*(\d+)/i,
     /employment\s*(\d+)/i,
+    /work[- ]?history\s*(\d+)/i,
     /workexperience[^0-9]{0,6}(\d+)/i,
-    /experience[^0-9]{0,6}(\d+)/i,
-    /job\s*(\d+)/i,
-    /position\s*(\d+)/i,
+    /experience\s+(\d+)\b/i,
+    /job\s+(\d+)\b/i,
+    /position\s+(\d+)\b/i,
     /\[(\d+)\]/,
     /_(\d+)_/,
-    /(\d+)\s*$/,
   ];
   for (const re of patterns) {
     const m = blobs.match(re);
@@ -183,10 +186,9 @@ function isWorkExperienceFieldLabel(label: string): boolean {
   return (
     n === "job title" ||
     n === "company" ||
-    n === "location" ||
     n === "from" ||
     n === "to" ||
-    /role description|currently work here|currently work|employer|organization|company name|position title/.test(n)
+    /role description|currently work here|currently work|employer|organization|company name|position title|work location/.test(n)
   );
 }
 
@@ -197,19 +199,26 @@ function matchWorkExperienceField(field: DetectedField, profile: UserProfile, si
   const section = normalize(field.section || "");
   const s = normalize(signals);
 
+  // Require a work-history section (or explicit detector ordinal). Bare "Company"/"Location"
+  // elsewhere on the form must not steal personal/current-company matching.
   const inWorkExpContext =
-    /work experience|employment|my experience|job history/.test(section) ||
-    /work experience|employment|my experience|job history/.test(s) ||
-    isWorkExperienceFieldLabel(label);
+    typeof field.experienceIndex === "number" ||
+    /work experience|employment|my experience|job history|work history/.test(section) ||
+    /work experience|employment|my experience|job history|work history/.test(s);
 
   if (!inWorkExpContext) return null;
+  if (!isWorkExperienceFieldLabel(label) && !/job title|company|from|to|location|description|currently/.test(label)) {
+    return null;
+  }
 
   const idx =
     parseWorkExperienceIndex(field, section) ??
     parseWorkExperienceIndex(field, signals) ??
     parseWorkExperienceIndex(field, field.section || "");
-  const entryIndex = idx != null ? idx : 0;
-  const entry = profile.workHistory[entryIndex];
+
+  // No silent default to entry 0 for unlabeled second blocks — that causes duplicate Exp fills.
+  if (idx == null) return null;
+  const entry = profile.workHistory[idx];
   if (!entry) return null;
 
   let value = "";
@@ -230,7 +239,7 @@ function matchWorkExperienceField(field: DetectedField, profile: UserProfile, si
     value,
     confidence: 0.93,
     bucket: "autofill",
-    reason: `work experience mapping (${entryIndex + 1})`,
+    reason: `work experience mapping (${idx + 1})`,
   };
 }
 

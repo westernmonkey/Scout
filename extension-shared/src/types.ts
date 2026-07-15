@@ -30,6 +30,8 @@ export interface DetectedField {
   isTextarea: boolean;
   isSelect: boolean;
   isCustomDropdown: boolean;
+  /** 0-based work/education block ordinal from detector when section has no explicit N. */
+  experienceIndex?: number;
 }
 
 export interface MatchedField {

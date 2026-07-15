@@ -74,4 +74,43 @@ describe("matcher", () => {
     expect(matchField(workField("Role Description", "Work Experience 1", true), p)?.value).toBe("Built lead capture system");
     expect(matchField(workField("Location", "Work Experience 1"), p)?.value).toBe("Dubai");
   });
+
+  it("maps distinct work history entries to Experience 1 and 2", () => {
+    const p = emptyProfile();
+    p.workHistory = [
+      {
+        id: "w1",
+        company: "Linkit",
+        title: "Product Lead",
+        location: "Dubai",
+        startDate: "2026-05",
+        endDate: "2026-06",
+        description: "Fintech work",
+        current: false,
+      },
+      {
+        id: "w2",
+        company: "Ragsdale Lab",
+        title: "Undergraduate Researcher",
+        location: "Madison",
+        startDate: "2026-01",
+        endDate: "2026-05",
+        description: "ML research",
+        current: false,
+      },
+    ];
+
+    const workField = (label: string, section: string, experienceIndex?: number): DetectedField => ({
+      ...field(label),
+      section,
+      experienceIndex,
+    });
+
+    expect(matchField(workField("Job Title", "Work Experience 1"), p)?.value).toBe("Product Lead");
+    expect(matchField(workField("Job Title", "Work Experience 2"), p)?.value).toBe("Undergraduate Researcher");
+    expect(matchField(workField("Company", "Work Experience 2"), p)?.value).toBe("Ragsdale Lab");
+    expect(matchField(workField("Job Title", "", 1), p)?.value).toBe("Undergraduate Researcher");
+    // Bare label with no section / index must not steal work history
+    expect(matchField(field("Company"), p)).toBeNull();
+  });
 });

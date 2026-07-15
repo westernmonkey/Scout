@@ -1,7 +1,7 @@
 export const FILL_ID_ATTR = "data-sc-fill-id";
 
 export const FIELD_NODES_SELECTOR =
-  "input:not([type=hidden]):not([type=submit]):not([type=button]), textarea, select, [role='combobox'], [aria-haspopup='listbox'], button[aria-haspopup='listbox'], button[data-automation-id*='dropdown'], [contenteditable='true']";
+  "input:not([type=hidden]):not([type=submit]):not([type=button]), textarea, select, [role='combobox'], [role='listbox'], [aria-haspopup='listbox'], [aria-haspopup='true'], button[aria-haspopup='listbox'], button[data-automation-id*='dropdown'], [data-automation-id*='select'], [contenteditable='true'], sr-select, oc-select, [data-test*='dropdown']";
 
 /** Collect elements matching selector, piercing open shadow roots recursively. */
 export function queryAllDeep(root: ParentNode, selector: string): Element[] {

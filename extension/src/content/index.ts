@@ -7,8 +7,13 @@ import { detectAts, extractCompanyName, extractJobDescription, extractRoleTitle 
 
 let lastPlan: FillPlan | null = null;
 
-function buildPlan(fields: ReturnType<typeof detectFields>["fields"], ats: FillPlan["ats"], profile: Awaited<ReturnType<typeof import("../lib/storage").getProfile>>): FillPlan {
-  const { matched, unmatched, review } = buildMatches(fields, profile);
+function buildPlan(
+  fields: ReturnType<typeof detectFields>["fields"],
+  ats: FillPlan["ats"],
+  profile: Awaited<ReturnType<typeof import("../lib/storage").getProfile>>,
+  learnedPatterns: Awaited<ReturnType<typeof import("../lib/storage").getLearnedPatterns>> = [],
+): FillPlan {
+  const { matched, unmatched, review } = buildMatches(fields, profile, learnedPatterns);
   return {
     ats,
     matched,
@@ -34,11 +39,12 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
 
       if (message.type === "BUILD_FILL_PLAN") {
         const payload = message.payload as { fields?: ReturnType<typeof detectFields>["fields"]; ats?: FillPlan["ats"] };
-        const { getProfile } = await import("../lib/storage");
+        const { getProfile, getLearnedPatterns } = await import("../lib/storage");
         const profile = await getProfile();
+        const learnedPatterns = await getLearnedPatterns();
         const fields = payload?.fields ?? detectFields(location.href).fields;
         const ats = payload?.ats ?? detectAts(location.href);
-        lastPlan = buildPlan(fields, ats, profile);
+        lastPlan = buildPlan(fields, ats, profile, learnedPatterns);
         sendResponse({ plan: lastPlan });
         return;
       }
