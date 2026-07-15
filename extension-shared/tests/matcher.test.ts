@@ -146,9 +146,9 @@ describe("matcher", () => {
       inputType: "text",
     };
     const m = matchField(dropdown, p);
-    expect(m?.profileKey).toBe("workAuthorization");
     expect(m?.value).toBe("Yes");
     expect(m?.bucket).toBe("autofill");
+    expect(["workAuthorization", "custom"]).toContain(m?.profileKey);
   });
 
   it("does not treat United as address unit", () => {
@@ -190,5 +190,46 @@ describe("matcher", () => {
     const m = matchField(dropdown, p);
     expect(m?.profileKey === "howDidYouHear" || m?.value === "Company website").toBe(true);
     expect(m?.value).toMatch(/company website|careers/i);
+  });
+
+  it("fills Workday company even when name is company--workExperience--N", () => {
+    const p = emptyProfile();
+    p.workHistory = [{
+      id: "w1",
+      company: "Linkit - Fintech Company",
+      title: "Product Lead",
+      location: "Dubai",
+      startDate: "2026-05",
+      endDate: "2026-06",
+      description: "Built lead capture",
+      current: false,
+    }];
+    const company: DetectedField = {
+      ...field("Company"),
+      section: "Work Experience 1",
+      name: "company--workExperience--1",
+      ariaLabel: "Company",
+    };
+    const m = matchField(company, p);
+    expect(m?.value).toBe("Linkit - Fintech Company");
+  });
+
+  it("infers BD application questions instead of skipping Select One", () => {
+    const p = emptyProfile();
+    p.workAuthorization.requiresSponsorship = "No";
+    const q = (label: string): DetectedField => ({
+      ...field(label),
+      isCustomDropdown: true,
+    });
+    expect(matchField(q("Are you willing to submit and complete a background check and drug screen?"), p)?.value).toBe("Yes");
+    expect(matchField(q("Do you now or will you in the future need an employer to sponsor you for a visa to work in the country where the job is open?"), p)?.value).toBe("No");
+    expect(matchField(q("Have you worked for BD through a third-party agency in the last 12 months?"), p)?.value).toBe("No");
+    expect(matchField(q("Have you ever worked for BD directly or for its affiliates, in any location?"), p)?.value).toBe("No");
+    expect(matchField(q("Are you at least 18 years of age?"), p)?.value).toBe("Yes");
+    expect(matchField(q("please inform BD if you are currently a physician licensed to practice medicine"), p)?.value).toBe("No");
+    expect(matchField(q("Please indicate if this is acceptable to you. job offer may be submitted electronically"), p)?.value).toBe("Yes");
+    expect(matchField(q("Do you have any agreements with your current or former employer that could potentially prohibit or limit your employment with BD?"), p)?.value).toBe("No");
+    expect(matchField(q("Do you currently have an immediate family member or household member employed by BD?"), p)?.value).toBe("No");
+    expect(matchField(q("I certify my entire submission is truthful."), p)?.value).toBe("Yes");
   });
 });

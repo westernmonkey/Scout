@@ -300,11 +300,26 @@ const workdayAdapter: SiteAdapter = {
   enhance(fields) {
     return fields.map((f) => {
       const el = queryDeep(document, f.selector);
-      const row = el?.closest("[data-automation-id*='formField']");
-      const rowLabel = row?.querySelector("[data-automation-id*='label'], label")?.textContent?.replace(/\*/g, "").trim();
+      const row = el?.closest("[data-automation-id*='formField'], [data-automation-id*='FormField']");
+      const rowLabel = row
+        ?.querySelector("[data-automation-id*='label'], label, legend")
+        ?.textContent?.replace(/\*/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      const placeholderLabel = /^(select one|select|choose one|please select|type to add|search)$/i.test(
+        (f.label || "").trim(),
+      );
+      const nextLabel =
+        rowLabel && (placeholderLabel || !f.label || f.label.length < 3 || rowLabel.length > f.label.length + 10)
+          ? rowLabel
+          : f.label;
+      const looksLikePrompt =
+        Boolean(el?.closest("[data-automation-id*='multiSelect'], [data-automation-id*='promptIcon'], [data-automation-id*='searchBox']"))
+        || Boolean(el?.getAttribute("data-automation-id")?.match(/multiselect|prompt|search/i));
       return {
         ...f,
-        label: rowLabel && (!f.label || f.label.length < 3) ? rowLabel : f.label,
+        label: nextLabel,
+        isCustomDropdown: f.isCustomDropdown || looksLikePrompt || /field of study|company/i.test(nextLabel),
       };
     });
   },

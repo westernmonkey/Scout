@@ -128,10 +128,25 @@ function inferDropdownAnswer(signals: string, profile: UserProfile): string | nu
   const s = normalize(signals);
   if (!s) return null;
 
-  if (/terms|conditions|privacy policy|consent|certify|acknowledge/.test(s)) return "Yes";
-  // Former/current employee — always No unless the profile has a custom answer.
+  if (/terms|conditions|privacy policy|consent|certify|acknowledge|truthful|background check|drug screen|drug test/.test(s)) {
+    return "Yes";
+  }
+  if (/electronic|email address you have provided|job offer is extended|offer.*electronically|acceptable to you/.test(s)) {
+    return "Yes";
+  }
+  if (/physician|licensed to practice medicine|sunshine act|md\b|dentist|chiropractor/.test(s)) {
+    return "No";
+  }
   if (
-    /have you (ever )?worked|worked (for|at|here|there).*(before|previously|in the past|prior)|former\s+employee|previous(ly)?\s+employ|current employees?|employee\s+of|subsidiar|family\s+member|relative|conflict\s+of\s+interest/.test(
+    /non-?compete|non-?disclosure|non-?solicitation|restrictive covenant|agreements? with (your )?(current|former) employer|prohibit or limit your employment/.test(
+      s,
+    )
+  ) {
+    return "No";
+  }
+  // Former/current employee / agency / family at employer — always No.
+  if (
+    /have you (ever )?worked|worked (for|at|here|there).*(before|previously|in the past|prior|agency|affiliate)|through a third-?party|former\s+employee|previous(ly)?\s+employ|current employees?|employee\s+of|subsidiar|family\s+member|household member|relative|conflict\s+of\s+interest|reporting.?line/.test(
       s,
     )
   ) {
@@ -229,7 +244,8 @@ function isWorkExperienceFieldLabel(label: string): boolean {
 function matchWorkExperienceField(field: DetectedField, profile: UserProfile, signals: string): MatchedField | null {
   if (!profile.workHistory.length) return null;
 
-  const label = normalize([field.label, field.ariaLabel, field.placeholder, field.name].join(" "));
+  // Prefer the visible label — Workday names like company--workExperience--1 pollute matching.
+  const label = normalize(field.label || field.ariaLabel || field.placeholder || "");
   const section = normalize(field.section || "");
   const s = normalize(signals);
 
@@ -248,7 +264,8 @@ function matchWorkExperienceField(field: DetectedField, profile: UserProfile, si
   const idx =
     parseWorkExperienceIndex(field, section) ??
     parseWorkExperienceIndex(field, signals) ??
-    parseWorkExperienceIndex(field, field.section || "");
+    parseWorkExperienceIndex(field, field.section || "") ??
+    parseWorkExperienceIndex(field, field.name || "");
 
   // No silent default to entry 0 for unlabeled second blocks — that causes duplicate Exp fills.
   if (idx == null) return null;
@@ -258,12 +275,12 @@ function matchWorkExperienceField(field: DetectedField, profile: UserProfile, si
   let value = "";
 
   if (/job title|position title|^title$/.test(label) && !/currently/.test(label)) value = entry.title;
-  else if (/^company$|company name|employer|organization/.test(label)) value = entry.company;
+  else if (/\bcompany\b|company name|employer|organization/.test(label)) value = entry.company;
   else if (/role description|description|responsibilities|duties/.test(label) && field.isTextarea) value = entry.description;
   else if (label === "from" || (/^start/.test(label) && !/location/.test(label))) value = formatMonthYear(entry.startDate);
   else if (label === "to" || (/^end/.test(label) && !/location/.test(label))) value = entry.current ? "" : formatMonthYear(entry.endDate);
   else if (/currently work here|current(ly)? work|i work here|present/.test(label)) value = entry.current ? "Yes" : "No";
-  else if (/^location$|work location/.test(label)) value = entry.location;
+  else if (/\blocation\b|work location/.test(label)) value = entry.location;
 
   if (!value && !/currently work here|current(ly)? work|i work here|present/.test(label)) return null;
 
@@ -549,6 +566,45 @@ export function matchField(field: DetectedField, profile: UserProfile): MatchedF
       bucket: "review",
       reason: `profile empty for ${ghKey}`,
     };
+  }
+
+  const isChoiceControl =
+    field.isSelect || field.isCustomDropdown || field.inputType === "radio" || field.inputType === "checkbox";
+  // Long Workday/Greenhouse application questions must not fuzzy-match short keys like
+  // "employer" / "phone" / "source". Infer Yes/No (etc.) before the canonical loop.
+  const questionLike =
+    signals.length >= 40
+    || /\?/.test(field.label)
+    || /select one|please select|choose one/.test(normalize(field.label));
+  if (isChoiceControl && questionLike) {
+    const custom = Object.entries(profile.customAnswers).find(([question]) => fuzzyScore(signals, question) >= 0.75);
+    if (custom?.[1]) {
+      return {
+        field,
+        profileKey: "custom",
+        value: custom[1],
+        confidence: 0.88,
+        bucket: "autofill",
+        reason: `matched custom answer "${custom[0].slice(0, 40)}"`,
+      };
+    }
+    const inferredEarly = inferDropdownAnswer(signals.length >= 20 ? signals : field.label, profile);
+    // When the visible label is only "Select One", Workday puts the real question in aria/section/name nearby —
+    // also try the full signals blob from detector enhance (row label).
+    const inferred = inferredEarly || inferDropdownAnswer([field.label, field.ariaLabel, field.section, field.name].join(" "), profile);
+    if (inferred) {
+      return {
+        field,
+        profileKey: "custom",
+        value: inferred,
+        confidence: 0.86,
+        bucket: "autofill",
+        reason: "inferred application-question answer",
+      };
+    }
+    if (/^(select one|select|choose one|please select)$/i.test(field.label.trim())) {
+      return null;
+    }
   }
 
   let bestKey: FieldKey | null = null;

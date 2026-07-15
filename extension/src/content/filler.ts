@@ -649,6 +649,18 @@ async function fillCustomDropdown(el: Element, value: string): Promise<boolean> 
   trigger.click();
   await sleep(jitter(120, 280));
 
+  // Workday multiselect / prompt search: type into the active search input.
+  const searchInput =
+    (document.activeElement instanceof HTMLInputElement ? document.activeElement : null)
+    ?? (trigger instanceof HTMLInputElement ? trigger : null)
+    ?? (trigger.querySelector("input") as HTMLInputElement | null)
+    ?? (trigger.parentElement?.querySelector("input") as HTMLInputElement | null);
+
+  if (searchInput) {
+    setNativeValue(searchInput, value);
+    await sleep(jitter(180, 320));
+  }
+
   let candidates = dropdownOptions(trigger);
 
   if (candidates.length === 0) {
@@ -666,15 +678,50 @@ async function fillCustomDropdown(el: Element, value: string): Promise<boolean> 
   }
 
   selectOptionByPointer(option);
+  option.click();
   await sleep(jitter(100, 200));
 
   // Workday: Enter commits keyboard-highlighted option if click didn't stick.
-  trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-  trigger.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+  (searchInput ?? trigger).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  (searchInput ?? trigger).dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
   await sleep(jitter(80, 160));
   closeOpenMenus();
   await sleep(jitter(60, 120));
   return true;
+}
+
+/** Split "Computer Science and Statistics" into searchable Workday Field-of-Study candidates. */
+function fieldOfStudyCandidates(value: string): string[] {
+  const raw = value.trim();
+  if (!raw) return [];
+  const parts = raw
+    .split(/\s*(?:,|&|\/|\band\b)\s*/i)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 1);
+  const out = [raw, ...parts];
+  if (/computer science/i.test(raw)) out.push("Computer Science");
+  if (/statistics/i.test(raw)) out.push("Statistics");
+  if (/data science/i.test(raw)) out.push("Data Science");
+  return [...new Set(out)];
+}
+
+async function fillFieldOfStudy(el: Element, value: string): Promise<boolean> {
+  const candidates = fieldOfStudyCandidates(value);
+  let anyOk = false;
+  for (const candidate of candidates.slice(0, 4)) {
+    const ok = await fillCustomDropdown(el, candidate);
+    if (ok) {
+      anyOk = true;
+      // Workday often allows only one — stop after first success unless more are needed.
+      // Try one additional major once; if it fails, keep the first.
+      if (candidates.length > 1 && candidate === candidates[0] && candidates[1]) {
+        const second = await fillCustomDropdown(el, candidates[1]!);
+        if (second) return true;
+      }
+      return true;
+    }
+  }
+  return anyOk;
 }
 
 async function fillRadio(el: Element, value: string): Promise<boolean> {
@@ -783,8 +830,9 @@ async function fillOne(
       const ok = await fillSelect(el, m.value);
       return { ok, message: ok ? "filled select" : `select option not found for "${m.value}"` };
     }
-    if (m.field.isCustomDropdown) {
-      const ok = await fillCustomDropdown(el, m.value);
+    if (m.field.isCustomDropdown || /field of study|discipline|major/i.test(m.field.label)) {
+      const fos = /field of study|discipline|major|concentration/i.test(m.field.label);
+      const ok = fos ? await fillFieldOfStudy(el, m.value) : await fillCustomDropdown(el, m.value);
       return { ok, message: ok ? "filled dropdown" : `dropdown option not found for "${m.value}"` };
     }
     if (m.field.tag === "input" && looksLikeMonthYearField(el, m.value)) {
@@ -796,7 +844,17 @@ async function fillOne(
       return { ok, message: ok ? "filled date" : `date fill failed for ${m.profileKey}` };
     }
     if (m.field.isTextarea || m.field.tag === "input") {
-      const ok = await fillText(el as HTMLInputElement, m.value);
+      let ok = await fillText(el as HTMLInputElement, m.value);
+      // Workday Company is often a search prompt — fall back to dropdown select.
+      if (!ok && /\bcompany\b/i.test(m.field.label)) {
+        ok = await fillCustomDropdown(el, m.value);
+      }
+      if (ok && /\bcompany\b/i.test(m.field.label)) {
+        const input = el as HTMLInputElement;
+        if (!input.value && !(el.textContent || "").includes(m.value.slice(0, 6))) {
+          ok = await fillCustomDropdown(el, m.value);
+        }
+      }
       return { ok, message: ok ? "filled text" : `text fill failed for ${m.profileKey}` };
     }
     return { ok: false, message: "unsupported control" };

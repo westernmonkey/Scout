@@ -83,7 +83,7 @@ export const CANONICAL_FIELDS: CanonicalFieldDef[] = [
   { key: "willingToRelocate", labels: ["relocate", "willing to relocate", "relocation"] },
   { key: "howDidYouHear", labels: ["how did you hear", "referral source", "where did you hear", "how did you find", "source of application"] },
   { key: "pronouns", labels: ["pronouns", "preferred pronouns"] },
-  { key: "currentCompany", labels: ["current company", "employer", "current employer", "organization"] },
+  { key: "currentCompany", labels: ["current company", "current employer"] },
   { key: "yearsOfExperience", labels: ["years of experience", "experience years", "total experience"] },
   { key: "coverLetter", labels: ["cover letter", "motivation", "why do you want"] },
   { key: "resumeFile", labels: ["resume", "cv", "upload resume", "attach resume"], inputTypes: ["file"] },
