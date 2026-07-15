@@ -50,6 +50,8 @@ export interface DetectFieldsRequest {
 export interface DetectFieldsResponse {
   fields: DetectedField[];
   ats: string;
+  /** Set by tab-bridge when Scan/Fill targeted an ATS iframe (e.g. Greenhouse embed). */
+  frameHint?: "iframe" | "top";
 }
 
 export interface BuildFillPlanRequest {

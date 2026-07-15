@@ -110,7 +110,29 @@ describe("matcher", () => {
     expect(matchField(workField("Job Title", "Work Experience 2"), p)?.value).toBe("Undergraduate Researcher");
     expect(matchField(workField("Company", "Work Experience 2"), p)?.value).toBe("Ragsdale Lab");
     expect(matchField(workField("Job Title", "", 1), p)?.value).toBe("Undergraduate Researcher");
-    // Bare label with no section / index must not steal work history
-    expect(matchField(field("Company"), p)).toBeNull();
+    // Bare "Company" must not pull Exp 1 work history; may map to currentCompany review if empty.
+    const bareCompany = matchField(field("Company"), p);
+    expect(bareCompany?.value).not.toBe("Linkit");
+    expect(bareCompany?.reason ?? "").not.toMatch(/work experience mapping/);
+  });
+
+  it("maps Greenhouse nested field names like job_application[first_name]", () => {
+    const nested: DetectedField = {
+      ...field(""),
+      name: "job_application[first_name]",
+      label: "",
+    };
+    const m = matchField(nested, profile);
+    expect(m?.profileKey).toBe("firstName");
+    expect(m?.bucket).toBe("autofill");
+    expect(m?.value).toBe("Stavan");
+  });
+
+  it("puts empty profile matches into review instead of silent skip", () => {
+    const empty = emptyProfile();
+    const m = matchField(field("First Name"), empty);
+    expect(m?.profileKey).toBe("firstName");
+    expect(m?.bucket).toBe("review");
+    expect(m?.reason).toMatch(/profile empty/i);
   });
 });

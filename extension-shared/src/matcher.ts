@@ -325,6 +325,18 @@ const GH_FIELD_NAMES: Record<string, FieldKey> = {
   location: "city",
 };
 
+/** Map Greenhouse / nested names like job_application[first_name] → FieldKey. */
+export function resolveGreenhouseName(name: string): FieldKey | undefined {
+  const n = name.trim().toLowerCase();
+  if (!n) return undefined;
+  if (GH_FIELD_NAMES[n]) return GH_FIELD_NAMES[n];
+  const bracket = n.match(/\[(first_name|last_name|email|phone|location)\]/);
+  if (bracket?.[1] && GH_FIELD_NAMES[bracket[1]]) return GH_FIELD_NAMES[bracket[1]];
+  const bare = n.match(/(?:^|[_\-.[])(first_name|last_name|email|phone)(?:\]|$)/);
+  if (bare?.[1] && GH_FIELD_NAMES[bare[1]]) return GH_FIELD_NAMES[bare[1]];
+  return undefined;
+}
+
 function profileValue(profile: UserProfile, key: FieldKey): string {
   const p = profile.personal;
   const w = profile.workAuthorization;
@@ -480,7 +492,7 @@ export function matchField(field: DetectedField, profile: UserProfile): MatchedF
   const phoneMatch = matchPhoneField(field, profile, signals);
   if (phoneMatch) return phoneMatch;
 
-  const ghKey = field.name ? GH_FIELD_NAMES[field.name] : undefined;
+  const ghKey = field.name ? resolveGreenhouseName(field.name) : undefined;
   if (ghKey) {
     const value = profileValue(profile, ghKey);
     if (value) {
@@ -493,6 +505,14 @@ export function matchField(field: DetectedField, profile: UserProfile): MatchedF
         reason: `greenhouse field name ${field.name}`,
       };
     }
+    return {
+      field,
+      profileKey: ghKey,
+      value: "",
+      confidence: 0.9,
+      bucket: "review",
+      reason: `profile empty for ${ghKey}`,
+    };
   }
 
   let bestKey: FieldKey | null = null;
@@ -551,7 +571,16 @@ export function matchField(field: DetectedField, profile: UserProfile): MatchedF
   }
 
   const value = profileValue(profile, bestKey);
-  if (!value && bestKey !== "resumeFile") return null;
+  if (!value && bestKey !== "resumeFile") {
+    return {
+      field,
+      profileKey: bestKey,
+      value: "",
+      confidence: bestScore,
+      bucket: "review",
+      reason: `profile empty for ${bestKey}`,
+    };
+  }
 
   let bucket: FillBucket = "ignore";
   if (bestScore >= CONFIDENCE_AUTOFILL) bucket = "autofill";

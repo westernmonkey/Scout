@@ -6,6 +6,7 @@ import {
   queryAllDeep,
   queryDeep,
 } from "./dom-utils";
+import { detectAts, pageLooksLikeGreenhouseEmbed } from "./site-utils";
 
 export interface SiteAdapter {
   platform: AtsPlatform;
@@ -75,6 +76,10 @@ function labelFor(el: Element): string {
   const field = el.closest(".field, .form-group, [class*='field']");
   const lbl = field?.querySelector("label");
   if (lbl?.textContent) return lbl.textContent.replace(/\*/g, "").trim();
+  const legend = el.closest("fieldset")?.querySelector("legend")?.textContent?.replace(/\*/g, "").trim();
+  if (legend && legend.length < 120) return legend;
+  const placeholder = (html.placeholder || "").replace(/\*/g, "").trim();
+  if (placeholder && placeholder.length < 80) return placeholder;
   const prev = el.previousElementSibling;
   if (prev?.textContent && prev.textContent.length < 120) return prev.textContent.replace(/\*/g, "").trim();
   return labelFromComposedAncestors(el);
@@ -256,8 +261,11 @@ export function scanDomFields(root: ParentNode = document, deep = true): Detecte
 
 const greenhouseAdapter: SiteAdapter = {
   platform: "greenhouse",
-  matches: (url) => /greenhouse\.io/i.test(url),
-  formRoot: () => document.querySelector("#application_form, form#application_form, form[action*='greenhouse'], .application--container, #main"),
+  matches: (url) => /greenhouse\.io|[?&]gh_jid=|[?&]gh_src=/i.test(url),
+  formRoot: () =>
+    document.querySelector(
+      "#application_form, form#application_form, form[action*='greenhouse'], .application--container, #main_fields, #main",
+    ),
   enhance(fields) {
     return fields.map((f) => ({
       ...f,
@@ -323,14 +331,58 @@ const ADAPTERS: SiteAdapter[] = [
 ];
 
 export function resolveAdapter(url: string): SiteAdapter {
-  return ADAPTERS.find((a) => a.matches(url)) ?? genericAdapter;
+  const byUrl = ADAPTERS.find((a) => a.matches(url));
+  if (byUrl && byUrl.platform !== "generic") return byUrl;
+  // Company-site Greenhouse embeds (Veracyte-style) often have generic host URLs.
+  if (pageLooksLikeGreenhouseEmbed() || detectAts(url) === "greenhouse") return greenhouseAdapter;
+  return byUrl ?? genericAdapter;
+}
+
+function isJunkChromeField(field: DetectedField): boolean {
+  const blob = [field.label, field.name, field.placeholder, field.ariaLabel, field.section]
+    .join(" ")
+    .toLowerCase();
+  return /search|newsletter|subscribe|cookie|sign.?in|log.?in|password|promo|mailing list/.test(blob);
+}
+
+/** Prefer real application containers; drop site chrome when Greenhouse markers exist on a thin parent page. */
+function filterParentChromeFields(fields: DetectedField[]): DetectedField[] {
+  const hasAppRoot = Boolean(
+    document.querySelector("#application_form, form[action*='greenhouse'], .application--container, #main_fields"),
+  );
+  if (hasAppRoot) {
+    return fields.filter((f) => !isJunkChromeField(f));
+  }
+  // Parent page that only hosts an iframe: return empty so bridge can prefer the iframe frame.
+  if (pageLooksLikeGreenhouseEmbed() && document.querySelector("iframe[src*='greenhouse'], #grnhse_iframe")) {
+    const identity = fields.filter((f) => {
+      const blob = `${f.label} ${f.name} ${f.inputType}`.toLowerCase();
+      return /first.?name|last.?name|email|phone|first_name|last_name/.test(blob) || f.inputType === "email";
+    });
+    // If we somehow already see identity fields (same-document GH), keep those; else yield empty.
+    return identity.length ? identity.filter((f) => !isJunkChromeField(f)) : [];
+  }
+  return fields.filter((f) => !isJunkChromeField(f));
 }
 
 export function detectFields(url: string): { fields: DetectedField[]; ats: AtsPlatform } {
   const adapter = resolveAdapter(url);
   const root = adapter.formRoot?.() ?? document;
   let fields = scanDomFields(root, true);
+  // If adapter form root was too narrow / empty, fall back to full document then filter junk.
+  if (fields.length < 2 && root !== document) {
+    fields = scanDomFields(document, true);
+  }
   if (adapter.enhance) fields = adapter.enhance(fields);
   fields = stampExperienceIndexes(fields);
-  return { fields, ats: adapter.platform };
+  fields = filterParentChromeFields(fields);
+  const ats =
+    adapter.platform !== "generic"
+      ? adapter.platform
+      : detectAts(url) !== "generic"
+        ? detectAts(url)
+        : pageLooksLikeGreenhouseEmbed()
+          ? "greenhouse"
+          : "generic";
+  return { fields, ats };
 }

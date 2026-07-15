@@ -275,8 +275,10 @@ function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: strin
   el.focus();
   if (desc?.set) desc.set.call(el, value);
   else el.value = value;
+  // React / ATS controlled inputs listen for these synthetic events (Jotofiller / AutoApplyMax pattern).
   el.dispatchEvent(new InputEvent("input", { bubbles: true, cancelable: true, inputType: "insertText", data: value }));
   el.dispatchEvent(new Event("change", { bubbles: true }));
+  el.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: "Unidentified" }));
   el.dispatchEvent(new Event("blur", { bubbles: true }));
 }
 

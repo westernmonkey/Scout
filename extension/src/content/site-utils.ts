@@ -2,7 +2,9 @@ import type { AtsPlatform } from "@shared/types";
 
 export function detectAts(url: string): AtsPlatform {
   const u = url.toLowerCase();
-  if (u.includes("greenhouse.io") || u.includes("boards.greenhouse")) return "greenhouse";
+  if (u.includes("greenhouse.io") || u.includes("boards.greenhouse") || /[?&]gh_jid=|[?&]gh_src=/.test(u)) {
+    return "greenhouse";
+  }
   if (u.includes("jobs.lever.co") || u.includes("lever.co")) return "lever";
   if (u.includes("myworkdayjobs.com") || u.includes("workday.com")) return "workday";
   if (u.includes("icims.com")) return "icims";
@@ -12,6 +14,17 @@ export function detectAts(url: string): AtsPlatform {
   if (u.includes("linkedin.com/jobs")) return "linkedin";
   if (u.includes("indeed.com")) return "indeed";
   return "generic";
+}
+
+/** Greenhouse may be embedded on a company careers site (e.g. Veracyte + grnhse_iframe). */
+export function pageLooksLikeGreenhouseEmbed(): boolean {
+  if (typeof document === "undefined") return false;
+  if (/[?&]gh_jid=|[?&]gh_src=/i.test(location.href)) return true;
+  return Boolean(
+    document.querySelector(
+      "#grnhse_app, #grnhse_iframe, iframe#grnhse_iframe, iframe[src*='greenhouse'], form#application_form, form[action*='greenhouse'], #application_form",
+    ),
+  );
 }
 
 export function extractJobDescription(): string {

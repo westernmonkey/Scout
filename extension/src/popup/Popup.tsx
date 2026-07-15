@@ -153,7 +153,11 @@ export function PopupApp() {
       const detected = await sendTabMessage(active.id, "DETECT_FIELDS");
       const built = await sendMessage("BUILD_FILL_PLAN", detected);
       setPlan(built.plan);
-      setStatus(`Detected ${detected.fields.length} fields on ${detected.ats}`);
+      setStatus(
+        `Detected ${detected.fields.length} fields on ${detected.ats}${
+          (detected as { frameHint?: string }).frameHint === "iframe" ? " (iframe)" : ""
+        }`,
+      );
     } catch (e) {
       setError(normalizeTabMessagingError(e).message);
     } finally {
