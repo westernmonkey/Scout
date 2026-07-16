@@ -10,6 +10,7 @@ export type AtsPlatform =
   | "bamboohr"
   | "linkedin"
   | "indeed"
+  | "paycor"
   | "generic";
 
 export type FillBucket = "autofill" | "review" | "ignore";

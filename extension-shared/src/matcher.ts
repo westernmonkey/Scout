@@ -155,6 +155,23 @@ function inferDropdownAnswer(signals: string, profile: UserProfile): string | nu
   if (/how did you hear|where did you hear|referral source|source of (this )?application|how did you find/.test(s)) {
     return profile.workAuthorization.howDidYouHear || "Company website";
   }
+  if (/previously filled out an application|previously applied at this company|filled out an application at this company/.test(s)) {
+    return "No";
+  }
+  if (/related to any person currently employed|related to.*employee at this company/.test(s)) {
+    return "No";
+  }
+  if (/are you applying for|applying for:/.test(s)) {
+    return profile.customAnswers["employmentType"] || "Internship";
+  }
+  if (/currently employed/.test(s) && !/ever worked|previously worked|worked for this company/.test(s)) {
+    const hasCurrent = profile.workHistory.some((w) => w.current);
+    return hasCurrent || profile.workHistory.length > 0 ? "Yes" : "No";
+  }
+  if (/ok to contact/.test(s)) return "Yes";
+  if (/disclaimer|i have read and agree|privacy policy acknowledgement|privacy policy acknowledgment|acceptance/.test(s)) {
+    return "Yes";
+  }
   // Yes/No work-auth questions (Greenhouse) must beat the long combined status string.
   if (
     /are you (legally )?authorized|legally authorized to work|authorized to work in the united states|right\s+to\s+work|work\s+permit|eligible\s+to\s+work/.test(
@@ -200,6 +217,14 @@ function parseWorkExperienceIndex(field: DetectedField, signals: string): number
     return field.experienceIndex;
   }
   const blobs = [signals, field.name, field.label, field.section].filter(Boolean).join(" ");
+  if (/current\s+or\s+most\s+recent|most\s+recent\s+employer/i.test(blobs)) return 0;
+  if (/(?:^|\s)(2nd|second)\s+previous/i.test(blobs)) return 1;
+  if (/(?:^|\s)(3rd|third)\s+previous/i.test(blobs)) return 2;
+  const ordinal = blobs.match(/(\d+)(?:st|nd|rd|th)\s+previous/i);
+  if (ordinal?.[1]) {
+    const n = Number(ordinal[1]);
+    if (Number.isFinite(n) && n >= 2 && n <= 10) return n - 1;
+  }
   const patterns = [
     /work\s*experience\s*(\d+)/i,
     /employment\s*(\d+)/i,
@@ -237,7 +262,10 @@ function isWorkExperienceFieldLabel(label: string): boolean {
     n === "company" ||
     n === "from" ||
     n === "to" ||
-    /role description|currently work here|currently work|employer|organization|company name|position title|work location/.test(n)
+    n === "title" ||
+    /role description|currently work here|currently work|employer|organization|company name|position title|work location|city and state|responsibilities|duties|from \(mm|to \(mm/.test(
+      n,
+    )
   );
 }
 
@@ -253,11 +281,18 @@ function matchWorkExperienceField(field: DetectedField, profile: UserProfile, si
   // elsewhere on the form must not steal personal/current-company matching.
   const inWorkExpContext =
     typeof field.experienceIndex === "number" ||
-    /work experience|employment|my experience|job history|work history/.test(section) ||
-    /work experience|employment|my experience|job history|work history/.test(s);
+    /work experience|employment|my experience|job history|work history|employment history|previous employer|most recent employer|current or most recent/.test(
+      section,
+    ) ||
+    /work experience|employment|my experience|job history|work history|employment history|previous employer|most recent employer|current or most recent/.test(
+      s,
+    );
 
   if (!inWorkExpContext) return null;
-  if (!isWorkExperienceFieldLabel(label) && !/job title|company|from|to|location|description|currently/.test(label)) {
+  if (
+    !isWorkExperienceFieldLabel(label) &&
+    !/job title|company|from|to|location|description|currently|title|duties|responsibilities|city and state/.test(label)
+  ) {
     return null;
   }
 
@@ -277,10 +312,13 @@ function matchWorkExperienceField(field: DetectedField, profile: UserProfile, si
   if (/job title|position title|^title$/.test(label) && !/currently/.test(label)) value = entry.title;
   else if (/\bcompany\b|company name|employer|organization/.test(label)) value = entry.company;
   else if (/role description|description|responsibilities|duties/.test(label) && field.isTextarea) value = entry.description;
-  else if (label === "from" || (/^start/.test(label) && !/location/.test(label))) value = formatMonthYear(entry.startDate);
-  else if (label === "to" || (/^end/.test(label) && !/location/.test(label))) value = entry.current ? "" : formatMonthYear(entry.endDate);
-  else if (/currently work here|current(ly)? work|i work here|present/.test(label)) value = entry.current ? "Yes" : "No";
-  else if (/\blocation\b|work location/.test(label)) value = entry.location;
+  else if (/from.*mm|from \(mm|^from$/.test(label) || (label === "from" && !/location/.test(label))) {
+    value = formatMonthYear(entry.startDate);
+  } else if (/to.*mm|to \(mm|^to$/.test(label) || (label === "to" && !/location/.test(label))) {
+    value = entry.current ? "" : formatMonthYear(entry.endDate);
+  } else if (/currently work here|current(ly)? work|i work here|present|currently employed/.test(label)) {
+    value = entry.current ? "Yes" : "No";
+  } else if (/\blocation\b|work location|city and state/.test(label)) value = entry.location;
 
   if (!value && !/currently work here|current(ly)? work|i work here|present/.test(label)) return null;
 
@@ -295,6 +333,8 @@ function matchWorkExperienceField(field: DetectedField, profile: UserProfile, si
 }
 
 function parseEducationIndex(field: DetectedField, signals: string): number | null {
+  const section = normalize(field.section || "");
+  if (/college or university|university education/.test(section)) return 0;
   const blobs = [signals, field.name, field.label, field.section].filter(Boolean).join(" ");
   const patterns = [/education\s*(\d+)/i, /school\s*(\d+)/i, /degree\s*(\d+)/i, /\[(\d+)\]/, /_(\d+)_/];
   for (const re of patterns) {
@@ -312,8 +352,8 @@ function matchEducationField(field: DetectedField, profile: UserProfile, signals
   const label = normalize([field.label, field.ariaLabel, field.placeholder, field.name].join(" "));
   const section = normalize(field.section || "");
   const looksLikeEducation =
-    /education|school|university|college|degree|discipline|major|field of study|gpa/.test(label) ||
-    /education/.test(section);
+    /education|school|university|college|degree|discipline|major|field of study|gpa|course or major|name of college/.test(label) ||
+    /education|college or university|high school|graduate school/.test(section);
   if (!looksLikeEducation) return null;
 
   const idx = parseEducationIndex(field, signals) ?? parseEducationIndex(field, section);
@@ -322,9 +362,9 @@ function matchEducationField(field: DetectedField, profile: UserProfile, signals
   if (!entry) return null;
 
   let value = "";
-  if (/school|university|college|institution/.test(label)) value = entry.school;
+  if (/school|university|college|institution|name of college/.test(label)) value = entry.school;
   else if (/degree/.test(label)) value = entry.degree;
-  else if (/discipline|major|field of study|concentration|area of study/.test(label)) value = entry.major;
+  else if (/discipline|major|field of study|concentration|area of study|course or major/.test(label)) value = entry.major;
   else if (/gpa/.test(label)) value = entry.gpa;
   else if (/start/.test(label) && /year/.test(label)) value = yearOf(entry.startDate);
   else if (/start/.test(label) && /month/.test(label)) value = monthNameOf(entry.startDate);
@@ -469,6 +509,8 @@ function matchPhoneField(field: DetectedField, profile: UserProfile, signals: st
   const label = normalize([field.label, field.ariaLabel, field.placeholder, field.name, field.section].join(" "));
   if (!/phone|mobile|telephone|cell|tel/.test(label)) return null;
 
+  if (/home phone/.test(label)) return null;
+
   if (/device type|phone type/.test(label)) {
     return {
       field,
@@ -495,7 +537,7 @@ function matchPhoneField(field: DetectedField, profile: UserProfile, signals: st
     };
   }
 
-  if (/phone number|mobile number|telephone number|primary phone/.test(label) || (/\bphone\b/.test(label) && !/device|extension|country|type/.test(label))) {
+  if (/phone number|mobile number|telephone number|primary phone|cell phone|\bcell\b/.test(label) || (/\bphone\b/.test(label) && !/device|extension|country|type|home/.test(label))) {
     const phone = profile.personal.phone;
     if (!phone) return null;
     return {
@@ -509,6 +551,21 @@ function matchPhoneField(field: DetectedField, profile: UserProfile, signals: st
   }
 
   return null;
+}
+
+function matchSignatureField(field: DetectedField, profile: UserProfile, signals: string): MatchedField | null {
+  const label = normalize([field.label, field.ariaLabel, field.placeholder, field.name].join(" "));
+  if (!/applicant signature|^signature$/.test(label) || /date/.test(label)) return null;
+  const value = `${profile.personal.firstName} ${profile.personal.lastName}`.trim();
+  if (!value) return null;
+  return {
+    field,
+    profileKey: "custom",
+    value,
+    confidence: 0.9,
+    bucket: "autofill",
+    reason: "applicant signature",
+  };
 }
 
 export function matchField(field: DetectedField, profile: UserProfile): MatchedField | null {
@@ -544,6 +601,9 @@ export function matchField(field: DetectedField, profile: UserProfile): MatchedF
 
   const phoneMatch = matchPhoneField(field, profile, signals);
   if (phoneMatch) return phoneMatch;
+
+  const signatureMatch = matchSignatureField(field, profile, signals);
+  if (signatureMatch) return signatureMatch;
 
   const ghKey = field.name ? resolveGreenhouseName(field.name) : undefined;
   if (ghKey) {

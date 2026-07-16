@@ -13,7 +13,27 @@ export function detectAts(url: string): AtsPlatform {
   if (u.includes("bamboohr.com")) return "bamboohr";
   if (u.includes("linkedin.com/jobs")) return "linkedin";
   if (u.includes("indeed.com")) return "indeed";
+  if (
+    u.includes("recruitingbypaycor.com") ||
+    u.includes("applytojob.com") ||
+    u.includes("paycor.com/recruit") ||
+    /[?&]paycor/i.test(u)
+  ) {
+    return "paycor";
+  }
   return "generic";
+}
+
+/** Paycor-hosted or white-label apply flows (Clinical Ink-style career pages). */
+export function pageLooksLikePaycor(): boolean {
+  if (typeof document === "undefined") return false;
+  const body = document.body?.textContent?.toLowerCase() || "";
+  if (/powered by\s*paycor|recruitingbypaycor|apply with a resume/i.test(body)) return true;
+  return Boolean(
+    document.querySelector(
+      "#gnewtonForm, #gnewtonResumeFormTable, #gnewtonIframe, form[action*='ApplyJob'], form[action*='SubmitResume'], form[action*='paycor'], form[action*='applytojob'], iframe[src*='paycor'], iframe[src*='recruitingbypaycor']",
+    ),
+  );
 }
 
 /** Greenhouse may be embedded on a company careers site (e.g. Veracyte + grnhse_iframe). */

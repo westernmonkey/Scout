@@ -6,7 +6,7 @@ import {
   queryAllDeep,
   queryDeep,
 } from "./dom-utils";
-import { detectAts, pageLooksLikeGreenhouseEmbed } from "./site-utils";
+import { detectAts, pageLooksLikeGreenhouseEmbed, pageLooksLikePaycor } from "./site-utils";
 
 export interface SiteAdapter {
   platform: AtsPlatform;
@@ -57,45 +57,164 @@ function labelFromComposedAncestors(el: Element): string {
   return "";
 }
 
+function isNumericOnlyLabel(text: string): boolean {
+  return /^\d+$/.test(text.trim());
+}
+
+function cleanPrompt(text: string): string {
+  return text
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/&quot;/g, "\"")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function newtonQuestionPrompt(el: Element): string {
+  const parent = el.closest(".gnewtonQuestionInputClass, .gnewtonFieldInputClass");
+  const hidden = parent?.querySelector(
+    "input[type='hidden'][name*='question_']:not([name$='_answer']):not([name*='desclaimerText'])",
+  ) as HTMLInputElement | null;
+  const value = cleanPrompt(hidden?.value || "");
+  return value.replace(/^[^A-Za-z0-9(]+/, "");
+}
+
+function newtonSubsection(el: Element): string {
+  const section = el.closest(".gnewtonSectionClass");
+  if (!section) return "";
+  let node: Element | null = el.closest("div");
+  while (node && node !== section) {
+    let prev: Element | null = node.previousElementSibling;
+    while (prev) {
+      const hidden = prev.querySelector?.("input[type='hidden'][name*='desclaimerText']") as HTMLInputElement | null;
+      const bold = prev.querySelector?.("p b, b, strong");
+      const text = cleanPrompt(hidden?.value || bold?.textContent || "");
+      if (text) return text.replace(/:$/, "");
+      prev = prev.previousElementSibling;
+    }
+    node = node.parentElement;
+  }
+  return "";
+}
+
+function choiceQuestionFor(el: Element): string {
+  const newtonPrompt = newtonQuestionPrompt(el);
+  if (newtonPrompt && newtonPrompt.length < 220 && !/^(yes|no)$/i.test(newtonPrompt)) return newtonPrompt;
+
+  const fieldset = el.closest("fieldset");
+  const legend = fieldset?.querySelector("legend")?.textContent?.replace(/\*/g, "").trim();
+  if (legend && legend.length > 3 && legend.length < 220 && !/^(yes|no)$/i.test(legend)) return legend;
+
+  const row = el.closest("tr");
+  if (row) {
+    const cells = [...row.querySelectorAll("td, th")];
+    for (const cell of cells) {
+      if (cell.contains(el)) continue;
+      const cellText = cell.textContent?.replace(/\*/g, "").replace(/\s+/g, " ").trim() || "";
+      if (cellText.length > 5 && cellText.length < 220 && !/^(yes|no)$/i.test(cellText)) return cellText;
+    }
+    const firstCell = row.querySelector("td, th");
+    const firstText = firstCell?.textContent?.replace(/\*/g, "").replace(/\s+/g, " ").trim() || "";
+    if (firstText.length > 5 && firstText.length < 220 && !/^(yes|no)$/i.test(firstText)) return firstText;
+  }
+
+  let prev: Element | null = el.parentElement?.previousElementSibling ?? null;
+  for (let i = 0; i < 4 && prev; i++) {
+    const text = prev.textContent?.replace(/\*/g, "").replace(/\s+/g, " ").trim() || "";
+    if (text.length > 10 && text.length < 220 && (/\?/.test(text) || /are you|will you|have you|how did/i.test(text))) {
+      return text;
+    }
+    prev = prev.previousElementSibling;
+  }
+
+  const container = el.closest(
+    ".form-group, .field, tr, [class*='question'], [class*='Question'], [class*='form-row'], [class*='FormRow']",
+  );
+  const rowLabel = container?.querySelector("label, .label, [class*='label'], b, strong, th")?.textContent
+    ?.replace(/\*/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (rowLabel && rowLabel.length > 5 && rowLabel.length < 220 && !/^(yes|no)$/i.test(rowLabel)) return rowLabel;
+
+  return "";
+}
+
+function paycorRowLabel(el: Element): string {
+  const row = el.closest("tr");
+  if (!row) return choiceQuestionFor(el);
+  const labelCell = row.querySelector("td:first-child, th:first-child, label");
+  const text = labelCell?.textContent?.replace(/\*/g, "").replace(/\s+/g, " ").trim() || "";
+  if (text.length > 2 && text.length < 120 && !isNumericOnlyLabel(text)) return text;
+  return choiceQuestionFor(el);
+}
+
 function labelFor(el: Element): string {
   const html = el as HTMLInputElement;
+  const inputType = html.type || el.tagName.toLowerCase();
   const id = html.id;
+  let result = "";
   if (id) {
     const lbl = queryDeep(document, `label[for="${CSS.escape(id)}"]`);
-    if (lbl?.textContent) return lbl.textContent.replace(/\*/g, "").trim();
+    if (lbl?.textContent) result = lbl.textContent.replace(/\*/g, "").trim();
   }
-  const aria = html.getAttribute("aria-label") || "";
-  if (aria) return aria.replace(/\*/g, "").trim();
-  const labelledby = html.getAttribute("aria-labelledby");
-  if (labelledby) {
-    const joined = resolveLabelledBy(labelledby);
-    if (joined) return joined;
+  if (!result) {
+    const aria = html.getAttribute("aria-label") || "";
+    if (aria) result = aria.replace(/\*/g, "").trim();
   }
-  const parentLabel = el.closest("label");
-  if (parentLabel?.textContent) return parentLabel.textContent.replace(/\*/g, "").trim();
-  const field = el.closest(".field, .form-group, [class*='field'], [data-automation-id*='formField']");
-  const lbl = field?.querySelector("label, [data-automation-id*='label']");
-  if (lbl?.textContent) return lbl.textContent.replace(/\*/g, "").trim();
-  // Prefer name / automation id / placeholder over generic section legends like "Address"
-  // (those caused City to inherit "Address" and fill with street address).
-  const autoId = html.getAttribute("data-automation-id") || "";
-  if (/address.?line.?1|address1|addressLine1|street/i.test(autoId) || /address.?line.?1|address1|street/i.test(html.name || "")) {
-    return "Address Line 1";
+  if (!result) {
+    const labelledby = html.getAttribute("aria-labelledby");
+    if (labelledby) {
+      const joined = resolveLabelledBy(labelledby);
+      if (joined) result = joined;
+    }
   }
-  if (/address.?line.?2|address2|addressLine2/i.test(autoId) || /address.?line.?2|address2/i.test(html.name || "")) {
-    return "Address Line 2";
+  if (!result) {
+    const parentLabel = el.closest("label");
+    if (parentLabel?.textContent) result = parentLabel.textContent.replace(/\*/g, "").trim();
   }
-  if (/\bcity\b/i.test(autoId) || /\bcity\b/i.test(html.name || "")) return "City";
-  if (/\bstate\b|province|region/i.test(autoId) || /\bstate\b|province/i.test(html.name || "")) return "State";
-  if (/postal|zip/i.test(autoId) || /postal|zip/i.test(html.name || "")) return "Postal Code";
-  const placeholder = (html.placeholder || "").replace(/\*/g, "").trim();
-  if (placeholder && placeholder.length < 80) return placeholder;
-  const legend = el.closest("fieldset")?.querySelector("legend")?.textContent?.replace(/\*/g, "").trim();
-  const genericSection = /^(address|contact|personal|personal information|education|experience|employment|additional information|application)$/i;
-  if (legend && legend.length < 120 && !genericSection.test(legend)) return legend;
-  const prev = el.previousElementSibling;
-  if (prev?.textContent && prev.textContent.length < 120) return prev.textContent.replace(/\*/g, "").trim();
-  return labelFromComposedAncestors(el);
+  if (!result) {
+    const field = el.closest(".field, .form-group, [class*='field'], [data-automation-id*='formField']");
+    const lbl = field?.querySelector("label, [data-automation-id*='label']");
+    if (lbl?.textContent) result = lbl.textContent.replace(/\*/g, "").trim();
+  }
+  if (!result) {
+    const autoId = html.getAttribute("data-automation-id") || "";
+    if (/address.?line.?1|address1|addressLine1|street/i.test(autoId) || /address.?line.?1|address1|street/i.test(html.name || "")) {
+      result = "Address Line 1";
+    } else if (/address.?line.?2|address2|addressLine2/i.test(autoId) || /address.?line.?2|address2/i.test(html.name || "")) {
+      result = "Address Line 2";
+    } else if (/\bcity\b/i.test(autoId) || /\bcity\b/i.test(html.name || "")) {
+      result = "City";
+    } else if (/\bstate\b|province|region/i.test(autoId) || /\bstate\b|province/i.test(html.name || "")) {
+      result = "State";
+    } else if (/postal|zip/i.test(autoId) || /postal|zip/i.test(html.name || "")) {
+      result = "Postal Code";
+    }
+  }
+  if (!result) {
+    const placeholder = (html.placeholder || "").replace(/\*/g, "").trim();
+    if (placeholder && placeholder.length < 80) result = placeholder;
+  }
+  if (!result) {
+    const legend = el.closest("fieldset")?.querySelector("legend")?.textContent?.replace(/\*/g, "").trim();
+    const genericSection = /^(address|contact|personal|personal information|education|experience|employment|additional information|application)$/i;
+    if (legend && legend.length < 120 && !genericSection.test(legend)) result = legend;
+  }
+  if (!result) {
+    const prev = el.previousElementSibling;
+    if (prev?.textContent && prev.textContent.length < 120) result = prev.textContent.replace(/\*/g, "").trim();
+  }
+  if (!result) result = labelFromComposedAncestors(el);
+
+  if (isNumericOnlyLabel(result)) result = paycorRowLabel(el) || choiceQuestionFor(el) || "";
+  if (
+    (inputType === "radio" || inputType === "checkbox") &&
+    (/^(yes|no)$/i.test(result.trim()) || result.length < 4)
+  ) {
+    const q = choiceQuestionFor(el);
+    if (q) result = q;
+  }
+  return result;
 }
 
 function sectionFor(el: Element): string {
@@ -103,6 +222,13 @@ function sectionFor(el: Element): string {
   while (node) {
     const header = node.querySelector(":scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > legend");
     if (header?.textContent) return header.textContent.trim().slice(0, 60);
+    const newtonSection = node.querySelector(":scope > dl > dt.gnewtonSectionTitleClass, :scope > dt.gnewtonSectionTitleClass");
+    if (newtonSection?.textContent) return newtonSection.textContent.replace(/\s+/g, " ").trim().slice(0, 60);
+    const paycorHeading = [...node.querySelectorAll("b, strong, h3, h4, legend")].find((h) => {
+      const t = h.textContent?.replace(/\*/g, "").trim() || "";
+      return /employer|college or university|high school|graduate school|employment history|education\/training/i.test(t);
+    });
+    if (paycorHeading?.textContent) return paycorHeading.textContent.replace(/\*/g, "").trim().slice(0, 60);
     if (node.parentElement) node = node.parentElement;
     else {
       const root = node.getRootNode();
@@ -113,16 +239,33 @@ function sectionFor(el: Element): string {
   return "";
 }
 
-const EXP_HEADING_RE = /work experience\s*(\d*)|employment\s*(\d*)|work history\s*(\d*)|job history\s*(\d*)|experience\s+(\d+)/i;
+const EXP_HEADING_RE =
+  /work experience\s*(\d*)|employment\s*(\d*)|work history\s*(\d*)|job history\s*(\d*)|experience\s+(\d+)|current\s+or\s+most\s+recent|most\s+recent\s+employer|(2nd|second)\s+previous|(3rd|third)\s+previous|(\d+)(?:st|nd|rd|th)\s+previous/i;
+
+function paycorExperienceIndex(text: string): number | null {
+  if (/current\s+or\s+most\s+recent|most\s+recent\s+employer/i.test(text)) return 0;
+  if (/(?:^|\s)(2nd|second)\s+previous/i.test(text)) return 1;
+  if (/(?:^|\s)(3rd|third)\s+previous/i.test(text)) return 2;
+  const ord = text.match(/(\d+)(?:st|nd|rd|th)\s+previous/i);
+  if (ord?.[1]) {
+    const n = Number(ord[1]);
+    if (Number.isFinite(n) && n >= 2 && n <= 10) return n - 1;
+  }
+  return null;
+}
 
 function findExperienceHeading(el: Element): { text: string; index: number | null } | null {
   let node: Element | null = el;
   while (node) {
     const headings = node.querySelectorAll(
-      "h1,h2,h3,h4,h5,legend,[data-automation-id*='title'],[class*='section-title'],[class*='SectionTitle']",
+      "h1,h2,h3,h4,h5,legend,[data-automation-id*='title'],[class*='section-title'],[class*='SectionTitle'],b,strong",
     );
     for (const h of headings) {
       const text = h.textContent?.replace(/\*/g, "").trim() || "";
+      const paycorIdx = paycorExperienceIndex(text);
+      if (paycorIdx != null) {
+        return { text: text.slice(0, 60), index: paycorIdx };
+      }
       const m = text.match(EXP_HEADING_RE);
       if (m) {
         const num = Number(m[1] || m[2] || m[3] || m[4] || m[5] || "");
@@ -187,7 +330,7 @@ function stampExperienceIndexes(fields: DetectedField[]): DetectedField[] {
     if (!el) return f;
 
     const heading = findExperienceHeading(el);
-    if (!heading && !/work experience|employment|my experience|job history|work history/i.test(f.section)) {
+    if (!heading && !/work experience|employment|my experience|job history|work history|employment history|previous employer|most recent employer|current or most recent/i.test(f.section)) {
       return f;
     }
 
@@ -259,7 +402,7 @@ export function scanDomFields(root: ParentNode = document, deep = true): Detecte
       label: labelFor(el),
       placeholder: html.placeholder || "",
       autocomplete: html.autocomplete || "",
-      section: sectionFor(el),
+      section: [sectionFor(el), newtonSubsection(el)].filter(Boolean).join(" > "),
       name: html.name || html.id || "",
       ariaLabel: html.getAttribute("aria-label") || "",
       required: html.required || html.getAttribute("aria-required") === "true",
@@ -270,6 +413,16 @@ export function scanDomFields(root: ParentNode = document, deep = true): Detecte
     });
   });
   return stampExperienceIndexes(out);
+}
+
+function dedupeRadioGroups(fields: DetectedField[]): DetectedField[] {
+  const seen = new Set<string>();
+  return fields.filter((f) => {
+    if (f.inputType !== "radio" || !f.name) return true;
+    if (seen.has(f.name)) return false;
+    seen.add(f.name);
+    return true;
+  });
 }
 
 const greenhouseAdapter: SiteAdapter = {
@@ -344,6 +497,35 @@ const smartRecruitersAdapter: SiteAdapter = {
   },
 };
 
+const paycorAdapter: SiteAdapter = {
+  platform: "paycor",
+  matches: (url) =>
+    /recruitingbypaycor\.com|applytojob\.com|paycor/i.test(url) || pageLooksLikePaycor(),
+  formRoot: () =>
+    document.querySelector("#gnewtonForm, #gnewtonResumeFormTable, form[action*='ApplyJob'], form[action*='SubmitResume'], form[action*='apply'], form[action*='paycor'], form#application, main form, main") ||
+    bestFormRoot(),
+  enhance(fields) {
+    return fields.map((f) => {
+      const el = queryDeep(document, f.selector);
+      if (!el) return f;
+      let label = f.label;
+      const prompt = newtonQuestionPrompt(el);
+      if ((!label || /^(yes|no)$/i.test(label.trim()) || label.length < 4) && prompt) label = prompt;
+      if (isNumericOnlyLabel(label)) label = paycorRowLabel(el) || choiceQuestionFor(el) || f.placeholder;
+      if (f.isSelect && /please select/i.test(label)) {
+        const q = choiceQuestionFor(el) || paycorRowLabel(el);
+        if (q) label = q;
+      }
+      if ((f.inputType === "radio" || f.inputType === "checkbox") && (/^(yes|no)$/i.test(label.trim()) || label.length < 4)) {
+        const q = choiceQuestionFor(el);
+        if (q) label = q;
+      }
+      const section = [f.section || sectionFor(el), newtonSubsection(el)].filter(Boolean).join(" > ");
+      return { ...f, label: label || f.label, section };
+    });
+  },
+};
+
 const genericAdapter: SiteAdapter = {
   platform: "generic",
   matches: () => true,
@@ -355,6 +537,7 @@ const ADAPTERS: SiteAdapter[] = [
   leverAdapter,
   workdayAdapter,
   smartRecruitersAdapter,
+  paycorAdapter,
   genericAdapter,
 ];
 
@@ -363,6 +546,7 @@ export function resolveAdapter(url: string): SiteAdapter {
   if (byUrl && byUrl.platform !== "generic") return byUrl;
   // Company-site Greenhouse embeds (Veracyte-style) often have generic host URLs.
   if (pageLooksLikeGreenhouseEmbed() || detectAts(url) === "greenhouse") return greenhouseAdapter;
+  if (pageLooksLikePaycor() || detectAts(url) === "paycor") return paycorAdapter;
   return byUrl ?? genericAdapter;
 }
 
@@ -403,6 +587,7 @@ export function detectFields(url: string): { fields: DetectedField[]; ats: AtsPl
   }
   if (adapter.enhance) fields = adapter.enhance(fields);
   fields = stampExperienceIndexes(fields);
+  fields = dedupeRadioGroups(fields);
   fields = filterParentChromeFields(fields);
   const ats =
     adapter.platform !== "generic"
@@ -411,6 +596,8 @@ export function detectFields(url: string): { fields: DetectedField[]; ats: AtsPl
         ? detectAts(url)
         : pageLooksLikeGreenhouseEmbed()
           ? "greenhouse"
-          : "generic";
+          : pageLooksLikePaycor()
+            ? "paycor"
+            : "generic";
   return { fields, ats };
 }

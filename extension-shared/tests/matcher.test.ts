@@ -232,4 +232,76 @@ describe("matcher", () => {
     expect(matchField(q("Do you currently have an immediate family member or household member employed by BD?"), p)?.value).toBe("No");
     expect(matchField(q("I certify my entire submission is truthful."), p)?.value).toBe("Yes");
   });
+
+  it("maps Paycor employment history sections by ordinal heading", () => {
+    const p = emptyProfile();
+    p.workHistory = [
+      {
+        id: "w1",
+        company: "Linkit - Fintech Company",
+        title: "Product Lead",
+        location: "Dubai",
+        startDate: "2026-05",
+        endDate: "2026-06",
+        description: "Built lead capture",
+        current: false,
+      },
+      {
+        id: "w2",
+        company: "Ragsdale Lab",
+        title: "Undergraduate Researcher",
+        location: "Madison",
+        startDate: "2026-01",
+        endDate: "2026-05",
+        description: "ML research",
+        current: false,
+      },
+    ];
+
+    const workField = (label: string, section: string): DetectedField => ({
+      ...field(label),
+      section,
+    });
+
+    expect(matchField(workField("Company Name", "Current or Most Recent Employer"), p)?.value).toBe("Linkit - Fintech Company");
+    expect(matchField(workField("Title", "2nd Previous Employer"), p)?.value).toBe("Undergraduate Researcher");
+    expect(matchField(workField("From (MM/YY)", "Current or Most Recent Employer"), p)?.value).toBe("05/2026");
+    expect(
+      matchField({ ...workField("Responsibilities and Duties", "2nd Previous Employer"), isTextarea: true, tag: "textarea" }, p)?.value,
+    ).toBe("ML research");
+  });
+
+  it("answers Paycor general questions from radio-style labels", () => {
+    const p = emptyProfile();
+    p.workAuthorization.requiresSponsorship = "No";
+    p.workAuthorization.howDidYouHear = "Company website";
+    const radio = (label: string): DetectedField => ({
+      ...field(label),
+      inputType: "radio",
+      name: "q1",
+    });
+    expect(matchField(radio("Have you previously filled out an application at this company?"), p)?.value).toBe("No");
+    expect(matchField(radio("Are you related to any person currently employed at this company?"), p)?.value).toBe("No");
+    expect(matchField(radio("Are you applying for"), p)?.value).toBe("Internship");
+    expect(matchField(radio("Will you now or in the future require sponsorship for employment VISA status?"), p)?.value).toBe("No");
+  });
+
+  it("maps Paycor college education fields", () => {
+    const p = emptyProfile();
+    p.education = [{
+      id: "e1",
+      school: "University of Wisconsin-Madison",
+      degree: "Bachelor of Science",
+      major: "Computer Science and Statistics",
+      gpa: "",
+      startDate: "2025-09",
+      endDate: "2028-05",
+    }];
+    const eduField: DetectedField = {
+      ...field("Name of College/University"),
+      section: "College or University",
+    };
+    expect(matchField(eduField, p)?.value).toBe("University of Wisconsin-Madison");
+    expect(matchField({ ...eduField, label: "Course or Major" }, p)?.value).toBe("Computer Science and Statistics");
+  });
 });
