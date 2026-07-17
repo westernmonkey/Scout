@@ -430,13 +430,44 @@ const greenhouseAdapter: SiteAdapter = {
   matches: (url) => /greenhouse\.io|[?&]gh_jid=|[?&]gh_src=/i.test(url),
   formRoot: () =>
     document.querySelector(
-      "#application_form, form#application_form, form[action*='greenhouse'], .application--container, #main_fields, #main",
+      "#application_form, form#application_form, form[action*='greenhouse'], .application--container, #main_fields, #main, [data-provides='jobboardApplicationForm']",
     ),
   enhance(fields) {
-    return fields.map((f) => ({
-      ...f,
-      section: f.section || (document.querySelector(".application--header")?.textContent?.trim() ?? ""),
-    }));
+    return fields.map((f) => {
+      const el = queryDeep(document, f.selector);
+      if (!el) {
+        return {
+          ...f,
+          section: f.section || (document.querySelector(".application--header")?.textContent?.trim() ?? ""),
+        };
+      }
+      const inReactSelect = Boolean(
+        el.closest(".select__container, .select-shell, [class*='react-select'], [class*='select__control']"),
+      );
+      const hasListbox = el.getAttribute("aria-autocomplete") === "list"
+        || el.getAttribute("role") === "combobox"
+        || Boolean(el.closest("[aria-haspopup='listbox']"));
+      let label = f.label;
+      // Phone dial-code Country sits next to Phone — keep label "Country" but mark as dropdown.
+      const phoneWrap = el.closest("[class*='phone'], [data-qa*='phone'], .field");
+      if (/^country$/i.test(label.trim()) && phoneWrap?.querySelector("input[type='tel'], input[name*='phone' i], [class*='phone']")) {
+        label = "Phone Country";
+      }
+      if (/^select\.{0,3}$/i.test(label.trim()) || !label) {
+        const fieldLabel = el.closest(".field, .select, [class*='field']")
+          ?.querySelector("label, .label, legend, [class*='label']")
+          ?.textContent?.replace(/\*/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (fieldLabel) label = fieldLabel;
+      }
+      return {
+        ...f,
+        label: label || f.label,
+        isCustomDropdown: f.isCustomDropdown || inReactSelect || hasListbox,
+        section: f.section || (document.querySelector(".application--header")?.textContent?.trim() ?? ""),
+      };
+    });
   },
 };
 

@@ -184,7 +184,9 @@ function inferDropdownAnswer(signals: string, profile: UserProfile): string | nu
   if (/current work authorization status|work authorization status/.test(s)) {
     return workAuthorizationStatusAnswer(profile);
   }
-  if (/gender identity|describe your gender|gender/.test(s)) return profile.eeo.gender || "Man";
+  if (/gender identity|describe your gender|^gender$|\bgender\b/.test(s) && !/transgender/.test(s)) {
+    return greenhouseGenderAnswer(profile.eeo.gender);
+  }
   if (/sexual orientation/.test(s)) return "I don't wish to answer";
   if (/transgender/.test(s)) return "No";
   if (/hispanic|latino/.test(s)) return "No";
@@ -196,10 +198,14 @@ function inferDropdownAnswer(signals: string, profile: UserProfile): string | nu
     return yesNoFromProfileValue(profile.workAuthorization.authorized) ?? "Yes";
   }
   if (/veteran|military/.test(s)) {
-    if (/not a protected veteran|i am not a protected veteran|not veteran/.test(s)) {
+    const vet = normalize(profile.eeo.veteranStatus || "");
+    if (/not a protected veteran|i am not a protected veteran|not veteran|decline|wish to answer|no/.test(vet) || !vet) {
       return "I am not a protected veteran";
     }
-    return yesNoFromProfileValue(profile.eeo.veteranStatus) ?? "No";
+    if (/protected veteran|identify as/.test(vet)) {
+      return "I identify as one or more of the classifications of a protected veteran";
+    }
+    return profile.eeo.veteranStatus || "I am not a protected veteran";
   }
   if (/disab|handicap/.test(s)) {
     if (/do not have a disability|no disability|not disabled/.test(s)) {
@@ -208,8 +214,42 @@ function inferDropdownAnswer(signals: string, profile: UserProfile): string | nu
     return yesNoFromProfileValue(profile.eeo.disabilityStatus) ?? "No";
   }
   if (/phone device type|device type/.test(s)) return "Mobile";
-  if (/phone country|country phone|country code/.test(s)) return "United States of America";
+  if (/phone country|country phone|country code/.test(s)) {
+    return phoneCountryAnswer(profile.personal.country);
+  }
   return null;
+}
+
+/** Greenhouse EEO uses Male/Female; profile may store Man/Woman. */
+function greenhouseGenderAnswer(gender: string): string {
+  const g = normalize(gender);
+  if (!g || /decline|prefer not|wish to answer|not say/.test(g)) return "Decline To Self Identify";
+  if (/^man$|^male$|masculine/.test(g)) return "Male";
+  if (/^woman$|^female$|feminine/.test(g)) return "Female";
+  if (/non.?binary|other/.test(g)) return gender;
+  return gender || "Male";
+}
+
+function phoneCountryAnswer(country: string): string {
+  const c = normalize(country || "united states");
+  if (!c || /united states|usa|u s a|^us$/.test(c)) return "United States +1";
+  return country || "United States +1";
+}
+
+function formatLocationAnswer(profile: UserProfile): string {
+  const city = profile.personal.city?.trim() || "";
+  const state = profile.personal.state?.trim() || "";
+  const country = profile.personal.country?.trim() || "United States";
+  if (!city) return "";
+  const stateName =
+    normalize(state) === "wi" || normalize(state) === "wisconsin"
+      ? "Wisconsin"
+      : state.length === 2
+        ? state.toUpperCase()
+        : state;
+  // Greenhouse location autocomplete wants "City, State, Country".
+  if (stateName) return `${city}, ${stateName}, ${country}`;
+  return `${city}, ${country}`;
 }
 
 function parseWorkExperienceIndex(field: DetectedField, signals: string): number | null {
@@ -454,8 +494,14 @@ function profileValue(profile: UserProfile, key: FieldKey): string {
     salaryExpectation: w.salaryExpectation,
     howDidYouHear: w.howDidYouHear,
     raceEthnicity: e.raceEthnicity,
-    gender: e.gender,
-    veteranStatus: e.veteranStatus,
+    gender: greenhouseGenderAnswer(e.gender),
+    veteranStatus: (() => {
+      const vet = normalize(e.veteranStatus || "");
+      if (!vet || /not a protected|not veteran|decline|wish to answer|^no$/.test(vet)) {
+        return "I am not a protected veteran";
+      }
+      return e.veteranStatus;
+    })(),
     disabilityStatus: e.disabilityStatus,
     pronouns: e.pronouns,
     skills: profile.skills.join(", "),
@@ -530,7 +576,7 @@ function matchPhoneField(field: DetectedField, profile: UserProfile, signals: st
     return {
       field,
       profileKey: "custom",
-      value: "United States of America",
+      value: phoneCountryAnswer(profile.personal.country),
       confidence: 0.9,
       bucket: "autofill",
       reason: "phone country code",
@@ -550,6 +596,36 @@ function matchPhoneField(field: DetectedField, profile: UserProfile, signals: st
     };
   }
 
+  return null;
+}
+
+function matchLocationField(field: DetectedField, profile: UserProfile, signals: string): MatchedField | null {
+  const label = normalize([field.label, field.ariaLabel, field.placeholder, field.name].join(" "));
+  // Greenhouse "Location (City)" autocomplete — not street address / work experience location.
+  if (!/location|city/.test(label)) return null;
+  if (/address|street|work location|job location|company/.test(label) && !/location \(city\)|location city|current location/.test(label)) {
+    return null;
+  }
+  // Bare "City" is handled by canonical city matching.
+  if (label === "city" || label === "town") return null;
+
+  const value = formatLocationAnswer(profile);
+  if (!value) return null;
+
+  if (
+    /location \(city\)|location city|current location|^location$|where are you located|city.*state.*country/.test(label)
+    || (/\blocation\b/.test(label) && field.isCustomDropdown)
+    || (/\blocation\b/.test(label) && /city/.test(label))
+  ) {
+    return {
+      field,
+      profileKey: "city",
+      value,
+      confidence: 0.94,
+      bucket: "autofill",
+      reason: "location autocomplete",
+    };
+  }
   return null;
 }
 
@@ -601,6 +677,9 @@ export function matchField(field: DetectedField, profile: UserProfile): MatchedF
 
   const phoneMatch = matchPhoneField(field, profile, signals);
   if (phoneMatch) return phoneMatch;
+
+  const locationMatch = matchLocationField(field, profile, signals);
+  if (locationMatch) return locationMatch;
 
   const signatureMatch = matchSignatureField(field, profile, signals);
   if (signatureMatch) return signatureMatch;

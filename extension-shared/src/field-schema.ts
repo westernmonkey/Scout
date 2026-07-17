@@ -57,7 +57,7 @@ export const CANONICAL_FIELDS: CanonicalFieldDef[] = [
   { key: "city", labels: ["city", "town", "location city", "location (city)", "working from", "work location city"], autocomplete: ["address-level2"] },
   { key: "state", labels: ["state", "province", "region", "county", "state/province", "state or province"], autocomplete: ["address-level1"] },
   { key: "zip", labels: ["zip", "zip code", "postal code", "postcode", "postal", "zip/postal code", "zip/postal"], autocomplete: ["postal-code"] },
-  { key: "country", labels: ["country"], autocomplete: ["country", "country-name"] },
+  { key: "country", labels: ["country", "phone country", "country code"], autocomplete: ["country", "country-name"] },
   { key: "linkedin", labels: ["linkedin", "linkedin url", "linkedin profile"] },
   { key: "portfolio", labels: ["portfolio", "personal website", "website url"] },
   { key: "website", labels: ["website", "url", "github", "github url"] },

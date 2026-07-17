@@ -304,4 +304,37 @@ describe("matcher", () => {
     expect(matchField(eduField, p)?.value).toBe("University of Wisconsin-Madison");
     expect(matchField({ ...eduField, label: "Course or Major" }, p)?.value).toBe("Computer Science and Statistics");
   });
+
+  it("maps Greenhouse gender Man -> Male and veteran status", () => {
+    const p = emptyProfile();
+    p.eeo.enabled = true;
+    p.eeo.gender = "Man";
+    p.eeo.veteranStatus = "I am not a protected veteran";
+    const gender: DetectedField = { ...field("Gender"), isCustomDropdown: true };
+    const veteran: DetectedField = { ...field("Veteran Status"), isCustomDropdown: true };
+    expect(matchField(gender, p)?.value).toBe("Male");
+    expect(matchField(veteran, p)?.value).toMatch(/not a protected veteran/i);
+  });
+
+  it("maps Greenhouse Location (City) to Madison, Wisconsin, United States", () => {
+    const p = emptyProfile();
+    p.personal.city = "Madison";
+    p.personal.state = "WI";
+    p.personal.country = "United States";
+    const loc: DetectedField = {
+      ...field("Location (City)"),
+      isCustomDropdown: true,
+    };
+    expect(matchField(loc, p)?.value).toBe("Madison, Wisconsin, United States");
+  });
+
+  it("maps phone Country dial code to United States +1", () => {
+    const p = emptyProfile();
+    p.personal.country = "United States";
+    const country: DetectedField = {
+      ...field("Phone Country"),
+      isCustomDropdown: true,
+    };
+    expect(matchField(country, p)?.value).toMatch(/united states/i);
+  });
 });

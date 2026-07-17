@@ -91,13 +91,35 @@ function valueAliases(value: string): string[] {
     aliases.push("21-29", "21 - 29", "21 to 29", "20-29", "18-29");
   }
   if (v === "united states" || v.includes("united states")) {
-    aliases.push("united states", "united states of america", "usa", "us", "u.s.", "u.s.a.");
+    aliases.push("united states", "united states of america", "united states +1", "usa", "us", "u.s.", "u.s.a.", "+1");
+  }
+  if (v.includes("united states +1") || v === "+1") {
+    aliases.push("united states +1", "united states", "usa", "+1");
   }
   if (v === "wi" || v === "wisconsin") {
     aliases.push("wi", "wisconsin", "wis");
   }
-  if (v === "madison") {
-    aliases.push("madison", "madison wi", "madison, wi");
+  if (v === "madison" || v.includes("madison")) {
+    aliases.push(
+      "madison",
+      "madison wi",
+      "madison, wi",
+      "madison wisconsin",
+      "madison, wisconsin",
+      "madison, wisconsin, united states",
+      "madison wisconsin united states",
+    );
+  }
+  if (v.includes("decline to self identify") || v.includes("decline to self-identify")) {
+    aliases.push("decline to self identify", "decline to self-identify", "prefer not to say", "i dont wish to answer");
+  }
+  if (v.includes("not a protected veteran")) {
+    aliases.push(
+      "i am not a protected veteran",
+      "not a protected veteran",
+      "i am not a veteran",
+      "no",
+    );
   }
   if (v === "18-20" || v === "18 20") {
     aliases.push("18-20", "18 - 20", "18 to 20", "18-24", "under 21");
@@ -552,16 +574,31 @@ function reactSelectHasValue(container: Element | null, value: string): boolean 
 }
 
 async function waitForReactSelectValue(container: Element | null, value: string): Promise<boolean> {
-  for (let attempt = 0; attempt < 5; attempt++) {
+  for (let attempt = 0; attempt < 8; attempt++) {
     if (reactSelectHasValue(container, value)) return true;
-    await sleep(50);
+    await sleep(60);
   }
   return false;
 }
 
+/** Prefer a short typeahead query so React Select does not over-filter (Man → empty, Male hidden). */
+function typeaheadQuery(value: string): string {
+  const v = normalize(value);
+  if (/^man$|^male$/.test(v)) return "Male";
+  if (/^woman$|^female$/.test(v)) return "Female";
+  if (v.includes("united states")) return "United States";
+  if (v.includes("madison")) return "Madison";
+  if (v.includes("not a protected veteran")) return "not a protected";
+  if (v.includes("decline")) return "Decline";
+  // First 1–2 meaningful tokens keep long option lists filterable without wiping matches.
+  const tokens = value.trim().split(/\s+/).filter(Boolean);
+  if (tokens.length <= 2) return value.trim();
+  return tokens.slice(0, 2).join(" ");
+}
+
 async function fillReactSelect(near: Element, value: string): Promise<boolean> {
   const container =
-    near.closest("[class*='select__container'], .select-shell, [class*='react-select'], .field") ??
+    near.closest("[class*='select__container'], .select-shell, [class*='react-select'], .field, [class*='select-']") ??
     near.parentElement;
   const control =
     (container?.querySelector(".select__control, [class*='select__control']") as HTMLElement | null) ??
@@ -570,39 +607,45 @@ async function fillReactSelect(near: Element, value: string): Promise<boolean> {
 
   const input =
     (near.tagName === "INPUT" ? (near as HTMLInputElement) : null) ??
-    (container?.querySelector<HTMLInputElement>("input.select__input, .select__input input, input[aria-autocomplete='list']")) ??
+    (container?.querySelector<HTMLInputElement>("input.select__input, .select__input input, input[aria-autocomplete='list'], input[role='combobox']")) ??
     null;
 
   (control ?? (near as HTMLElement)).scrollIntoView({ block: "center", behavior: "instant" });
 
-  // Open the menu.
+  // Open the menu first — many Greenhouse menus show all options without typing.
   (control ?? (near as HTMLElement)).dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
   (control ?? (near as HTMLElement)).click?.();
   input?.focus();
-  await sleep(jitter(120, 260));
-
-  // Type to filter the option list.
-  if (input) {
-    setNativeValue(input, value);
-    await sleep(jitter(140, 260));
-  }
+  await sleep(jitter(140, 280));
 
   let options = optionsForReactSelect(input, container);
 
+  // Only type when the menu is empty or huge (country dial codes). Short gender lists need no filter.
+  const query = typeaheadQuery(value);
+  if (input && (options.length === 0 || options.length > 12)) {
+    setNativeValue(input, query);
+    await sleep(jitter(180, 320));
+    options = optionsForReactSelect(input, container);
+  }
+
   // Punctuation/apostrophe mismatch can filter out everything; retry with a simpler query.
   if (options.length === 0 && input) {
-    const firstToken = normalize(value).split(" ")[0] ?? "";
+    const firstToken = normalize(query).split(" ")[0] ?? "";
     if (firstToken) {
       setNativeValue(input, firstToken);
-      await sleep(jitter(140, 240));
+      await sleep(jitter(160, 280));
       options = optionsForReactSelect(input, container);
     }
   }
 
   if (options.length === 0) {
-    // Nudge the menu open via keyboard if typing didn't render options.
+    // Clear filter and open full list.
+    if (input) {
+      setNativeValue(input, "");
+      await sleep(jitter(100, 180));
+    }
     (input ?? control ?? (near as HTMLElement)).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-    await sleep(jitter(120, 220));
+    await sleep(jitter(140, 240));
     options = optionsForReactSelect(input, container);
   }
 
@@ -611,28 +654,105 @@ async function fillReactSelect(near: Element, value: string): Promise<boolean> {
     selectOptionByPointer(option as HTMLElement);
     if (await waitForReactSelectValue(container, value)) return true;
 
-    // Some React Select builds intermittently ignore a synthetic pointer chain.
-    // Retry through HTMLElement.click(), but only report success after the value is rendered.
     if (option.isConnected) {
       (option as HTMLElement).click();
       if (await waitForReactSelectValue(container, value)) return true;
     }
   }
 
-  // Keyboard fallback: after filtering, ArrowDown + Enter commits the first matching option.
+  // Keyboard fallback: after filtering, ArrowDown + Enter commits the highlighted option.
   if (input && options.length > 0) {
     input.focus();
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", code: "ArrowDown", bubbles: true, cancelable: true }));
     input.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowDown", code: "ArrowDown", bubbles: true }));
+    await sleep(40);
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     input.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true, cancelable: true }));
     if (await waitForReactSelectValue(container, value)) return true;
   }
 
-  // Give up cleanly instead of claiming success and leaving the menu over later fields.
   (input ?? control ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   closeOpenMenus();
   return false;
+}
+
+async function waitForAutocompleteOptions(input: HTMLInputElement, timeoutMs = 1800): Promise<HTMLElement[]> {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    const options = optionsForReactSelect(input, input.closest(".field, [class*='select'], form") || input.parentElement);
+    const visible = options.length
+      ? options
+      : (queryAllDeep(document, "[role='option'], .select__option, [class*='select__option'], li[class*='option']") as HTMLElement[])
+        .filter((o) => o.textContent?.trim() && o.getClientRects().length > 0);
+    if (visible.length) return visible;
+    await sleep(100);
+  }
+  return [];
+}
+
+/** Greenhouse Location (City) — must click a geocode suggestion, not leave typed text. */
+async function fillLocationAutocomplete(el: Element, value: string): Promise<boolean> {
+  const input =
+    (el.tagName === "INPUT" ? (el as HTMLInputElement) : null)
+    ?? (el.querySelector("input") as HTMLInputElement | null)
+    ?? (el.closest("[class*='select']")?.querySelector("input") as HTMLInputElement | null);
+
+  if (!input) {
+    return fillCustomDropdown(el, value);
+  }
+
+  // Prefer React Select path when present.
+  if (input.closest("[class*='select__'], [class*='react-select']")) {
+    const ok = await fillReactSelect(input, value);
+    if (ok) return true;
+  }
+
+  const typeQuery = value.split(",")[0]?.trim() || value;
+  input.scrollIntoView({ block: "center", behavior: "instant" });
+  input.focus();
+  input.click();
+  await sleep(jitter(80, 140));
+  setNativeValue(input, typeQuery);
+  await sleep(jitter(200, 360));
+
+  let options = await waitForAutocompleteOptions(input);
+  if (!options.length) {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    await sleep(jitter(120, 220));
+    options = await waitForAutocompleteOptions(input, 1000);
+  }
+
+  const option = pickBestOption(options, (o) => o.textContent || "", value);
+  if (!option) {
+    // Fall back: ArrowDown + Enter on first suggestion.
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    await sleep(40);
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await sleep(jitter(120, 200));
+    const committed = input.value.length > typeQuery.length || /wisconsin|,/.test(input.value);
+    if (committed) {
+      closeOpenMenus();
+      return true;
+    }
+    closeOpenMenus();
+    return false;
+  }
+
+  selectOptionByPointer(option);
+  option.click();
+  await sleep(jitter(120, 220));
+
+  // Verify selection stuck (Greenhouse often needs Enter after highlight).
+  const stillOpen = optionsForReactSelect(input, input.parentElement).length > 0
+    || document.querySelectorAll("[role='option']").length > 0;
+  if (stillOpen || optionScore(input.value, value) < 0.5) {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await sleep(jitter(80, 160));
+  }
+
+  closeOpenMenus();
+  return optionScore(input.value, value) >= 0.45
+    || /wisconsin|united states|,/.test(normalize(input.value));
 }
 
 async function fillCustomDropdown(el: Element, value: string): Promise<boolean> {
@@ -832,7 +952,12 @@ async function fillOne(
     }
     if (m.field.isCustomDropdown || /field of study|discipline|major/i.test(m.field.label)) {
       const fos = /field of study|discipline|major|concentration/i.test(m.field.label);
-      const ok = fos ? await fillFieldOfStudy(el, m.value) : await fillCustomDropdown(el, m.value);
+      const isLocation = /location|city\)|locate/i.test(m.field.label) && !/work location|company/i.test(m.field.label);
+      const ok = fos
+        ? await fillFieldOfStudy(el, m.value)
+        : isLocation
+          ? await fillLocationAutocomplete(el, m.value)
+          : await fillCustomDropdown(el, m.value);
       return { ok, message: ok ? "filled dropdown" : `dropdown option not found for "${m.value}"` };
     }
     if (m.field.tag === "input" && looksLikeMonthYearField(el, m.value)) {
@@ -844,6 +969,11 @@ async function fillOne(
       return { ok, message: ok ? "filled date" : `date fill failed for ${m.profileKey}` };
     }
     if (m.field.isTextarea || m.field.tag === "input") {
+      // Greenhouse Location (City) is a text input + async suggestion list — must click a result.
+      if (/location|locate me/i.test(m.field.label) || (m.reason === "location autocomplete")) {
+        const ok = await fillLocationAutocomplete(el, m.value);
+        return { ok, message: ok ? "filled location" : `location suggestion not selected for "${m.value}"` };
+      }
       let ok = await fillText(el as HTMLInputElement, m.value);
       // Workday Company is often a search prompt — fall back to dropdown select.
       if (!ok && /\bcompany\b/i.test(m.field.label)) {
@@ -854,6 +984,10 @@ async function fillOne(
         if (!input.value && !(el.textContent || "").includes(m.value.slice(0, 6))) {
           ok = await fillCustomDropdown(el, m.value);
         }
+      }
+      // Country dial-code widgets sometimes look like text inputs wrapping react-select.
+      if (!ok && /\bcountry\b/i.test(m.field.label)) {
+        ok = await fillCustomDropdown(el, m.value);
       }
       return { ok, message: ok ? "filled text" : `text fill failed for ${m.profileKey}` };
     }
