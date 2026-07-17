@@ -316,6 +316,16 @@ describe("matcher", () => {
     expect(matchField(veteran, p)?.value).toMatch(/not a protected veteran/i);
   });
 
+  it("maps Greenhouse Disability Status to full OFCCP option text", () => {
+    const p = emptyProfile();
+    p.eeo.enabled = true;
+    p.eeo.disabilityStatus = "No, I do not have a disability";
+    const disability: DetectedField = { ...field("Disability Status"), isCustomDropdown: true };
+    expect(matchField(disability, p)?.value).toBe(
+      "No, I do not have a disability and have not had one in the past",
+    );
+  });
+
   it("maps Greenhouse Location (City) to Madison, Wisconsin, United States", () => {
     const p = emptyProfile();
     p.personal.city = "Madison";

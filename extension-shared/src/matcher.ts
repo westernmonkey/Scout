@@ -208,10 +208,7 @@ function inferDropdownAnswer(signals: string, profile: UserProfile): string | nu
     return profile.eeo.veteranStatus || "I am not a protected veteran";
   }
   if (/disab|handicap/.test(s)) {
-    if (/do not have a disability|no disability|not disabled/.test(s)) {
-      return "No, I do not have a disability";
-    }
-    return yesNoFromProfileValue(profile.eeo.disabilityStatus) ?? "No";
+    return greenhouseDisabilityAnswer(profile.eeo.disabilityStatus);
   }
   if (/phone device type|device type/.test(s)) return "Mobile";
   if (/phone country|country phone|country code/.test(s)) {
@@ -228,6 +225,24 @@ function greenhouseGenderAnswer(gender: string): string {
   if (/^woman$|^female$|feminine/.test(g)) return "Female";
   if (/non.?binary|other/.test(g)) return gender;
   return gender || "Male";
+}
+
+/** Greenhouse CC-305 disability options use the full OFCCP wording. */
+function greenhouseDisabilityAnswer(status: string): string {
+  const d = normalize(status || "");
+  if (/wish to answer|want to answer|decline|prefer not/.test(d)) {
+    return "I do not want to answer";
+  }
+  if (
+    !d
+    || /do not have a disability|no disability|not disabled|^no$/.test(d)
+  ) {
+    return "No, I do not have a disability and have not had one in the past";
+  }
+  if (/have a disability|yes|^yes$/.test(d)) {
+    return "Yes, I have a disability, or have had one in the past";
+  }
+  return status || "No, I do not have a disability and have not had one in the past";
 }
 
 function phoneCountryAnswer(country: string): string {
@@ -502,7 +517,7 @@ function profileValue(profile: UserProfile, key: FieldKey): string {
       }
       return e.veteranStatus;
     })(),
-    disabilityStatus: e.disabilityStatus,
+    disabilityStatus: greenhouseDisabilityAnswer(e.disabilityStatus),
     pronouns: e.pronouns,
     skills: profile.skills.join(", "),
     coverLetter: profile.customAnswers["coverLetter"] ?? "",

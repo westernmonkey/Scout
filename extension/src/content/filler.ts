@@ -121,6 +121,26 @@ function valueAliases(value: string): string[] {
       "no",
     );
   }
+  if (v.includes("do not have a disability") || v.includes("no i do not have a disability")) {
+    aliases.push(
+      "no i do not have a disability",
+      "no i do not have a disability and have not had one in the past",
+      "i do not have a disability",
+      "i do not have a disability and have not had one in the past",
+      "no disability",
+      "not disabled",
+    );
+  }
+  if (v.includes("have a disability") && !v.includes("do not")) {
+    aliases.push(
+      "yes i have a disability or have had one in the past",
+      "yes i have a disability",
+      "i have a disability",
+    );
+  }
+  if (v.includes("do not want to answer") || v === "i do not wish to answer") {
+    aliases.push("i do not want to answer", "i do not wish to answer", "prefer not to answer", "decline");
+  }
   if (v === "18-20" || v === "18 20") {
     aliases.push("18-20", "18 - 20", "18 to 20", "18-24", "under 21");
   }
@@ -183,7 +203,7 @@ function optionScore(optionText: string, value: string): number {
 
 function isPlaceholderOption(text: string): boolean {
   const t = normalize(text);
-  return !t || t === "select one" || t === "select" || t === "choose one" || t === "please select";
+  return !t || t === "select one" || t === "select" || t === "choose one" || t === "please select" || /^select\.+$/.test(t);
 }
 
 function closeOpenMenus(): void {
@@ -566,19 +586,67 @@ function optionsForReactSelect(input: HTMLInputElement | null, container: Elemen
 
 function reactSelectHasValue(container: Element | null, value: string): boolean {
   if (!container) return false;
-  const selected =
-    container.querySelector(".select__single-value, [class*='select__single-value'], [class*='singleValue']") ??
-    container.querySelector(".select__value-container, [class*='select__value-container'], [class*='ValueContainer']");
-  const text = selected?.textContent?.trim() || "";
-  return Boolean(text) && optionScore(text, value) >= 0.5;
+
+  const single =
+    container.querySelector(".select__single-value, [class*='select__single-value'], [class*='singleValue']");
+  if (single?.textContent?.trim() && optionScore(single.textContent, value) >= 0.5) return true;
+
+  const control =
+    container.querySelector(".select__control, [class*='select__control']") as HTMLElement | null;
+  if (control) {
+    const clone = control.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll("input, textarea, svg, [class*='indicator'], [class*='Indicator']").forEach((n) => n.remove());
+    const text = clone.textContent?.replace(/\s+/g, " ").trim() || "";
+    if (text && !isPlaceholderOption(text) && optionScore(text, value) >= 0.5) return true;
+  }
+
+  const menuOpen = Boolean(
+    container.querySelector(".select__menu, [class*='select__menu'], [role='listbox']")
+    || document.querySelector(".select__menu--portal, [class*='select__menu']"),
+  );
+  const selected = container.querySelector("[aria-selected='true'], [role='option'][aria-selected='true']");
+  if (!menuOpen && selected?.textContent?.trim() && optionScore(selected.textContent, value) >= 0.5) {
+    return true;
+  }
+
+  const hidden = container.querySelectorAll("input[type='hidden'], input:not([type]), input[type='text']");
+  for (const inp of hidden) {
+    const hv = (inp as HTMLInputElement).value?.trim() || "";
+    if (hv && optionScore(hv, value) >= 0.5) return true;
+  }
+
+  return false;
 }
 
 async function waitForReactSelectValue(container: Element | null, value: string): Promise<boolean> {
-  for (let attempt = 0; attempt < 8; attempt++) {
+  for (let attempt = 0; attempt < 10; attempt++) {
     if (reactSelectHasValue(container, value)) return true;
-    await sleep(60);
+    await sleep(40);
   }
   return false;
+}
+
+function isShortChoiceList(value: string): boolean {
+  const v = normalize(value);
+  return (
+    /^(male|female|man|woman)$/.test(v)
+    || /decline to self identify|prefer not/.test(v)
+    || /not a protected veteran|identify as one or more|dont wish to answer|don't wish to answer/.test(v)
+    || /disability|do not want to answer|hispanic|latino/.test(v)
+    || /^(yes|no)$/.test(v)
+  );
+}
+
+function pressKey(el: Element | null, key: string): void {
+  const target = el ?? document.activeElement ?? document.body;
+  const opts: KeyboardEventInit = { key, bubbles: true, cancelable: true };
+  if (key === "Enter") Object.assign(opts, { key: "Enter", code: "Enter" });
+  else if (key === "ArrowDown") Object.assign(opts, { key: "ArrowDown", code: "ArrowDown" });
+  else if (key === "Tab") Object.assign(opts, { key: "Tab", code: "Tab" });
+  else if (key === "Escape") Object.assign(opts, { key: "Escape", code: "Escape" });
+  else Object.assign(opts, { code: key });
+  target.dispatchEvent(new KeyboardEvent("keydown", opts));
+  target.dispatchEvent(new KeyboardEvent("keyup", opts));
 }
 
 /** Prefer a short typeahead query so React Select does not over-filter (Man → empty, Male hidden). */
@@ -589,11 +657,43 @@ function typeaheadQuery(value: string): string {
   if (v.includes("united states")) return "United States";
   if (v.includes("madison")) return "Madison";
   if (v.includes("not a protected veteran")) return "not a protected";
-  if (v.includes("decline")) return "Decline";
-  // First 1–2 meaningful tokens keep long option lists filterable without wiping matches.
+  if (v.includes("do not have a disability")) return "do not have a disability";
+  if (v.includes("have a disability") && !v.includes("do not")) return "have a disability";
+  if (v.includes("decline") || v.includes("do not want to answer")) return "Decline";
   const tokens = value.trim().split(/\s+/).filter(Boolean);
   if (tokens.length <= 2) return value.trim();
   return tokens.slice(0, 2).join(" ");
+}
+
+async function commitReactSelectOption(
+  option: HTMLElement,
+  input: HTMLInputElement | null,
+  control: HTMLElement | null,
+  container: Element | null,
+  value: string,
+): Promise<boolean> {
+  selectOptionByPointer(option);
+  await sleep(40);
+  if (await waitForReactSelectValue(container, value)) return true;
+
+  if (option.isConnected) {
+    option.click();
+    await sleep(40);
+    if (await waitForReactSelectValue(container, value)) return true;
+  }
+
+  const keyTarget = input ?? control;
+  if (keyTarget) {
+    keyTarget.focus();
+    pressKey(keyTarget, "Enter");
+    await sleep(50);
+    if (await waitForReactSelectValue(container, value)) return true;
+    pressKey(keyTarget, "Tab");
+    (keyTarget as HTMLElement).blur?.();
+    await sleep(50);
+    if (await waitForReactSelectValue(container, value)) return true;
+  }
+  return false;
 }
 
 async function fillReactSelect(near: Element, value: string): Promise<boolean> {
@@ -610,68 +710,97 @@ async function fillReactSelect(near: Element, value: string): Promise<boolean> {
     (container?.querySelector<HTMLInputElement>("input.select__input, .select__input input, input[aria-autocomplete='list'], input[role='combobox']")) ??
     null;
 
+  // Already committed — skip reopen (speed + avoids leaving menus open).
+  if (reactSelectHasValue(container, value)) {
+    closeOpenMenus();
+    return true;
+  }
+
+  const shortList = isShortChoiceList(value);
+  const openWait = shortList ? jitter(80, 120) : jitter(140, 280);
+
   (control ?? (near as HTMLElement)).scrollIntoView({ block: "center", behavior: "instant" });
 
-  // Open the menu first — many Greenhouse menus show all options without typing.
-  (control ?? (near as HTMLElement)).dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
-  (control ?? (near as HTMLElement)).click?.();
+  const openTarget = control ?? (near as HTMLElement);
+  openTarget.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, cancelable: true }));
+  openTarget.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0, cancelable: true }));
+  openTarget.click?.();
   input?.focus();
-  await sleep(jitter(140, 280));
+  await sleep(openWait);
 
   let options = optionsForReactSelect(input, container);
 
-  // Only type when the menu is empty or huge (country dial codes). Short gender lists need no filter.
   const query = typeaheadQuery(value);
-  if (input && (options.length === 0 || options.length > 12)) {
+  // Short EEO lists: never type-filter. Large lists (country): type a short query.
+  if (!shortList && input && (options.length === 0 || options.length > 12)) {
     setNativeValue(input, query);
-    await sleep(jitter(180, 320));
+    await sleep(jitter(120, 220));
     options = optionsForReactSelect(input, container);
   }
 
-  // Punctuation/apostrophe mismatch can filter out everything; retry with a simpler query.
-  if (options.length === 0 && input) {
+  if (options.length === 0 && input && !shortList) {
     const firstToken = normalize(query).split(" ")[0] ?? "";
     if (firstToken) {
       setNativeValue(input, firstToken);
-      await sleep(jitter(160, 280));
+      await sleep(jitter(100, 180));
       options = optionsForReactSelect(input, container);
     }
   }
 
   if (options.length === 0) {
-    // Clear filter and open full list.
-    if (input) {
+    if (input && !shortList) {
       setNativeValue(input, "");
-      await sleep(jitter(100, 180));
+      await sleep(jitter(60, 100));
     }
-    (input ?? control ?? (near as HTMLElement)).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-    await sleep(jitter(140, 240));
+    pressKey(input ?? control ?? (near as HTMLElement), "ArrowDown");
+    await sleep(shortList ? jitter(60, 100) : jitter(100, 180));
     options = optionsForReactSelect(input, container);
   }
 
   const option = pickBestOption(options, (o) => o.textContent || "", value);
   if (option) {
-    selectOptionByPointer(option as HTMLElement);
-    if (await waitForReactSelectValue(container, value)) return true;
-
-    if (option.isConnected) {
-      (option as HTMLElement).click();
-      if (await waitForReactSelectValue(container, value)) return true;
+    if (await commitReactSelectOption(option, input, control, container, value)) {
+      closeOpenMenus();
+      return true;
     }
   }
 
-  // Keyboard fallback: after filtering, ArrowDown + Enter commits the highlighted option.
   if (input && options.length > 0) {
     input.focus();
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", code: "ArrowDown", bubbles: true, cancelable: true }));
-    input.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowDown", code: "ArrowDown", bubbles: true }));
-    await sleep(40);
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-    input.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true, cancelable: true }));
-    if (await waitForReactSelectValue(container, value)) return true;
+    if (optionsForReactSelect(input, container).length === 0) {
+      pressKey(input, "ArrowDown");
+      await sleep(60);
+    }
+    const liveOptions = optionsForReactSelect(input, container);
+    const best = pickBestOption(liveOptions, (o) => o.textContent || "", value);
+    if (best) {
+      best.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      best.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+      await sleep(30);
+      pressKey(input, "Enter");
+      await sleep(50);
+      if (await waitForReactSelectValue(container, value)) {
+        closeOpenMenus();
+        return true;
+      }
+      pressKey(input, "Tab");
+      await sleep(40);
+      if (await waitForReactSelectValue(container, value)) {
+        closeOpenMenus();
+        return true;
+      }
+    } else {
+      pressKey(input, "ArrowDown");
+      await sleep(30);
+      pressKey(input, "Enter");
+      if (await waitForReactSelectValue(container, value)) {
+        closeOpenMenus();
+        return true;
+      }
+    }
   }
 
-  (input ?? control ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  pressKey(input ?? control ?? document.body, "Escape");
   closeOpenMenus();
   return false;
 }
