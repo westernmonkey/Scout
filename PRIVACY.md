@@ -1,40 +1,42 @@
 # Scout privacy
 
-Scout is a local-first browser extension. It is designed so your application profile stays on your device.
+Scout is a local-first browser extension. Your application profile stays on your device.
 
 ## What Scout stores
 
 | Data | Where | Leaves your machine? |
 |------|--------|----------------------|
-| Profile (name, email, education, work auth, EEO answers you enter) | `chrome.storage.local` | No, unless you export JSON or enable optional LLM |
-| Resume file bytes | `chrome.storage.local` | Only if you use the optional local backend to parse PDF/DOC |
+| Profile (name, email, education, work auth, EEO answers you enter) | `chrome.storage.local` | No, unless you export JSON or enable optional OpenRouter |
+| Resume file bytes | `chrome.storage.local` | No (PDF text is extracted in the Options page) |
 | Internship queue + apply history | `chrome.storage.local` | No |
-| Learned fill patterns | `chrome.storage.local` | No |
-| Queue filter settings | `chrome.storage.local` | No |
+| Queue preferences | `chrome.storage.local` | No |
+| OpenRouter API key (optional) | `chrome.storage.local` | Used only to call OpenRouter from your browser |
 
-There is **no Scout account**, no cloud profile sync, and no telemetry phone-home to a Scout server.
+There is **no Scout account**, no cloud profile sync, and no Scout backend.
 
 ## What Scout does on application pages
 
-- Detects form fields on job sites and fills matched values from your local profile.
-- **Never clicks Submit.** You review and submit the employer form yourself.
-- Reads job listing feeds (e.g. public GitHub internship lists, ATS APIs) only when you build a queue, to discover open roles — not to upload your profile.
+- Detects form fields on known ATS hosts and fills matched values from your local profile.
+- **Never clicks Submit.** You review and submit yourself.
+- When you Build Queue, your browser fetches public internship feeds (GitHub raw files) and may check posting liveness via public ATS APIs. Your profile is not uploaded. A US school list is fetched once for the Education picker and cached locally.
 
 ## Host permissions
 
-The unpacked build currently requests broad page access (`http://*/*`, `https://*/*`) so content scripts can run inside employer application pages and nested ATS iframes (common on Greenhouse embeds). Queue building also uses specific hosts for public feeds and ATS APIs (see `extension/manifest.config.ts`).
+Content scripts run on known ATS host patterns (Greenhouse, Lever, Ashby, Workday, SmartRecruiters, iCIMS, Taleo, BambooHR, Workable, Jobvite, Recruitee, Paylocity, Paycor). For career pages on other domains, use **activeTab** + Scan after opening the page.
 
-**Why broad matches:** many employers host apply forms on custom domains or iframes; a short allowlist misses real applications.
+Queue building uses:
 
-**Chrome Web Store note:** a listed build may need a narrower host permission set and a privacy-policy URL. Document that tradeoff before publishing.
+- `https://raw.githubusercontent.com/*` (public internship lists)
+- Public ATS APIs listed in [docs/SOURCES.md](docs/SOURCES.md)
+- `https://openrouter.ai/*` only if you set an API key
 
-## Optional local backend
+## Optional OpenRouter
 
-If you run `extension-backend` locally:
+If you save an OpenRouter key in Profile:
 
-- Resume parsing and optional LLM essay suggestions go to `localhost` (default port `8787`).
-- If you set `OPENROUTER_API_KEY`, essay/vision requests are sent to OpenRouter under **your** key. Scout does not provide a shared key.
-- Turn the backend off and the extension still autofills from the local profile; only parsing/LLM features need it.
+- Essay suggestions are sent to OpenRouter under **your** key from your browser.
+- Scout does not provide a shared key.
+- Leave the key blank and autofill still works; only AI essay suggestions need it.
 
 ## What Scout is not
 
