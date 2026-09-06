@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { EducationEntry, UserProfile, WorkHistoryEntry } from "@shared/field-schema";
+import type { ScoutSettings } from "@shared/messages";
 import { sendMessage } from "../lib/messaging";
-import { exportProfileJson, importProfileJson, saveResumeFile } from "../lib/storage";
+import { DEFAULT_SCOUT_SETTINGS, exportProfileJson, importProfileJson, saveResumeFile } from "../lib/storage";
 import { parseResume, checkBackendHealth } from "../lib/api";
 import { Button, Card, Spinner, Toast } from "../ui/components";
 import {
   IconBriefcase,
   IconFile,
   IconGraduation,
+  IconQueue,
   IconSparkles,
   IconUser,
 } from "../ui/icons";
@@ -20,6 +22,7 @@ const SECTIONS = [
   { id: "experience", label: "Experience", icon: IconBriefcase },
   { id: "resume", label: "Resume", icon: IconFile },
   { id: "skills", label: "Skills", icon: IconSparkles },
+  { id: "queue", label: "Queue", icon: IconQueue },
 ] as const;
 
 function Field({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
@@ -41,6 +44,7 @@ function emptyWork(): WorkHistoryEntry {
 
 export function OptionsApp() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [settings, setSettings] = useState<ScoutSettings>(DEFAULT_SCOUT_SETTINGS);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [activeSection, setActiveSection] = useState<string>("personal");
@@ -50,7 +54,12 @@ export function OptionsApp() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    sendMessage("GET_PROFILE").then((out) => setProfile(out.profile)).catch((e) => setErr(String(e)));
+    Promise.all([sendMessage("GET_PROFILE"), sendMessage("GET_SETTINGS")])
+      .then(([profileOut, settingsOut]) => {
+        setProfile(profileOut.profile);
+        setSettings(settingsOut.settings);
+      })
+      .catch((e) => setErr(String(e)));
     checkBackendHealth().then((h) => setBackendOk(h.ok)).catch(() => setBackendOk(false));
   }, []);
 
@@ -61,6 +70,18 @@ export function OptionsApp() {
         <p>Loading profile…</p>
       </div>
     );
+  }
+
+  async function updateSetting<K extends keyof ScoutSettings>(key: K, value: ScoutSettings[K]) {
+    const next = { ...settings, [key]: value };
+    setSettings(next);
+    try {
+      await sendMessage("SAVE_SETTINGS", { settings: next });
+      setMsg("Queue settings saved.");
+      setErr("");
+    } catch (e) {
+      setErr(String(e));
+    }
   }
 
   function scrollToSection(id: string) {
@@ -341,6 +362,46 @@ export function OptionsApp() {
               />
             </label>
             <p className="opt-note">LLM suggestions for essay questions are shown in popup review flow and never auto-submitted.</p>
+          </Card>
+
+          <Card className="opt-section" id="queue">
+            <h2><IconQueue size={16} /> Queue filters</h2>
+            <p className="opt-note">
+              All specialty filters are off by default. Intern-title and PhD filters always apply when you build a queue.
+              Rebuild the queue after changing these options.
+            </p>
+            <label className="opt-check">
+              <input
+                type="checkbox"
+                checked={settings.healthcareFilterEnabled}
+                onChange={(e) => updateSetting("healthcareFilterEnabled", e.target.checked)}
+              />
+              Prefer healthcare / clinical AI roles
+            </label>
+            <label className="opt-check">
+              <input
+                type="checkbox"
+                checked={settings.fintechExcludeEnabled}
+                onChange={(e) => updateSetting("fintechExcludeEnabled", e.target.checked)}
+              />
+              Exclude fintech / quant / non-healthtech data roles
+            </label>
+            <label className="opt-check">
+              <input
+                type="checkbox"
+                checked={settings.targetCompanyBiasEnabled}
+                onChange={(e) => updateSetting("targetCompanyBiasEnabled", e.target.checked)}
+              />
+              Bias sort toward curated healthtech companies
+            </label>
+            <label className="opt-check">
+              <input
+                type="checkbox"
+                checked={settings.usOnlyFilterEnabled}
+                onChange={(e) => updateSetting("usOnlyFilterEnabled", e.target.checked)}
+              />
+              US / remote-US listings only
+            </label>
           </Card>
         </main>
       </div>

@@ -34,7 +34,7 @@ async function scrapeCareersUrl(url: string): Promise<AtsBoardConfig | null> {
 
   try {
     const res = await fetch(url, {
-      headers: { Accept: "text/html", "User-Agent": "SimplifyClone/1.0" },
+      headers: { Accept: "text/html", "User-Agent": "Scout/1.0" },
       redirect: "follow",
       signal: controller.signal,
     });

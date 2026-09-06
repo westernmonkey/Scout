@@ -160,7 +160,7 @@ async function fetchBambooHr(subdomain: string): Promise<AtsJob[]> {
 async function fetchWellfound(slug: string): Promise<AtsJob[]> {
   try {
     const res = await fetchWithTimeout(`https://wellfound.com/company/${slug}/jobs`, {
-      headers: { Accept: "text/html", "User-Agent": "SimplifyClone/1.0" },
+      headers: { Accept: "text/html", "User-Agent": "Scout/1.0" },
     });
     if (!res.ok) return [];
     const html = await res.text();

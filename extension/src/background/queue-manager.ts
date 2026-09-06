@@ -5,6 +5,7 @@ import { pruneExcludedQueueItems, sortByHealthcarePriority } from "./healthcare-
 import {
   getManualUrls,
   getQueue,
+  getSettings,
   saveManualUrls,
   saveQueue,
   updateQueueItem,
@@ -27,12 +28,18 @@ export async function buildQueueFromSources(): Promise<{
   };
   resultsPageUrl: string;
 }> {
+  const settings = await getSettings();
   const manualUrls = await getManualUrls();
   const { radar, feeds, directAts, manual, filterStats } = await buildAllCandidates(manualUrls);
-  const merged = sortByHealthcarePriority(mergeQueueCandidates(directAts, feeds, radar, manual));
+  const mergedRaw = mergeQueueCandidates(directAts, feeds, radar, manual);
+  const merged =
+    settings.healthcareFilterEnabled || settings.targetCompanyBiasEnabled
+      ? sortByHealthcarePriority(mergedRaw)
+      : mergedRaw;
   const existing = await getQueue();
-  const { items, added } = mergeQueueWithExisting(existing.items, merged);
-  const pruned = pruneExcludedQueueItems(items);
+  const { items, added: mergedAdded } = mergeQueueWithExisting(existing.items, merged);
+  const pruned = settings.fintechExcludeEnabled ? pruneExcludedQueueItems(items) : items;
+  const added = Math.min(mergedAdded, Math.max(0, pruned.length - existing.items.length));
   const queue: QueueState = {
     items: pruned,
     activeItemId: existing.activeItemId,

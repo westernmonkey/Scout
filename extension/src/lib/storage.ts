@@ -1,8 +1,9 @@
 import { emptyProfile, migrateProfile, type UserProfile } from "@shared/field-schema";
-import type { ApplicationLogEntry, TelemetryEntry } from "@shared/messages";
+import type { ApplicationLogEntry, ScoutSettings, TelemetryEntry } from "@shared/messages";
 import type { QueueItem, QueueItemStatus, QueueState } from "@shared/types";
 import { dedupeQueueItems, normalizeUrl, queueCounts } from "@shared/queue";
-import { pruneExcludedQueueItems } from "../background/healthcare-filter";
+
+export type { ScoutSettings };
 
 const PROFILE_KEY = "userProfile";
 const APP_LOG_KEY = "applicationLog";
@@ -91,145 +92,23 @@ export async function clearLearnedPatterns(): Promise<void> {
   await chrome.storage.local.remove(LEARNED_PATTERNS_KEY);
 }
 
-const PROFILE_SEED = {
-  personal: {
-    firstName: "Stavan",
-    lastName: "Sagala",
-    email: "ssagala@wisc.edu",
-    phone: "608-421-4672",
-    addressLine1: "835 W Dayton St",
-    addressLine2: "",
-    city: "Madison",
-    state: "WI",
-    zip: "53706",
-    country: "United States",
-    dateOfBirth: "2007-01-01",
-    ageRange: "18-20",
-  },
-  workAuthorization: {
-    authorized: "Yes",
-    requiresSponsorship: "No",
-    howDidYouHear: "Company website",
-  },
-  eeo: {
-    enabled: true,
-    raceEthnicity: "Asian",
-    veteranStatus: "I am not a protected veteran",
-    disabilityStatus: "No, I do not have a disability",
-    gender: "Man",
-    pronouns: "",
-  },
-  education: [
-    {
-      id: "edu-uwmadison-bs-cs-stats",
-      school: "University of Wisconsin-Madison",
-      degree: "Bachelor of Science",
-      major: "Computer Science and Statistics",
-      gpa: "",
-      startDate: "2025-09",
-      endDate: "2028-05",
-    },
-  ],
-  workHistory: [
-    {
-      id: "work-linkit-product-lead",
-      company: "Linkit - Fintech Company",
-      title: "Product Lead",
-      location: "Dubai",
-      startDate: "2026-05",
-      endDate: "2026-06",
-      description: "Built bank statement analysis workflows and lead-capture automation for UAE SME clients.",
-      current: false,
-    },
-    {
-      id: "work-ragsdale-undergrad-researcher",
-      company: "Ragsdale Lab",
-      title: "Undergraduate Researcher",
-      location: "Madison",
-      startDate: "2026-01",
-      endDate: "2026-05",
-      description: "Developed synthetic-data and transformer workflows for phylogenetic ML analysis.",
-      current: false,
-    },
-  ],
-  skills: [
-    "Java",
-    "Python",
-    "JavaScript",
-    "HTML/CSS",
-    "R",
-    "React",
-    "Node.js",
-    "Flask",
-    "DuckDB",
-    "Git",
-    "Google Cloud Platform",
-    "Pandas",
-    "NumPy",
-    "Scikit-Learn",
-    "OpenCV",
-    "PyTorch",
-  ],
-} as const;
+const SETTINGS_KEY = "scoutSettings";
 
-function fillIfBlank(current: string, fallback: string): string {
-  return current.trim() ? current : fallback;
+export const DEFAULT_SCOUT_SETTINGS: ScoutSettings = {
+  healthcareFilterEnabled: false,
+  fintechExcludeEnabled: false,
+  targetCompanyBiasEnabled: false,
+  usOnlyFilterEnabled: false,
+};
+
+export async function getSettings(): Promise<ScoutSettings> {
+  const data = await chrome.storage.local.get(SETTINGS_KEY);
+  const raw = (data[SETTINGS_KEY] as Partial<ScoutSettings> | undefined) ?? {};
+  return { ...DEFAULT_SCOUT_SETTINGS, ...raw };
 }
 
-function shouldReplaceEeoValue(current: string): boolean {
-  const value = current.trim().toLowerCase();
-  return (
-    !value
-    || value === "decline to self-identify"
-    || value === "i do not wish to answer"
-    || value === "prefer not to say"
-  );
-}
-
-function applySeedIfMissing(profile: UserProfile): UserProfile {
-  const next: UserProfile = {
-    ...profile,
-    personal: { ...profile.personal },
-    workAuthorization: { ...profile.workAuthorization },
-    eeo: { ...profile.eeo },
-    education: [...profile.education],
-    workHistory: [...profile.workHistory],
-    skills: [...profile.skills],
-  };
-
-  next.personal.firstName = fillIfBlank(next.personal.firstName, PROFILE_SEED.personal.firstName);
-  next.personal.lastName = fillIfBlank(next.personal.lastName, PROFILE_SEED.personal.lastName);
-  next.personal.email = fillIfBlank(next.personal.email, PROFILE_SEED.personal.email);
-  next.personal.phone = fillIfBlank(next.personal.phone, PROFILE_SEED.personal.phone);
-  next.personal.addressLine1 = fillIfBlank(next.personal.addressLine1, PROFILE_SEED.personal.addressLine1);
-  next.personal.addressLine2 = fillIfBlank(next.personal.addressLine2, PROFILE_SEED.personal.addressLine2);
-  next.personal.city = fillIfBlank(next.personal.city, PROFILE_SEED.personal.city);
-  next.personal.state = fillIfBlank(next.personal.state, PROFILE_SEED.personal.state);
-  next.personal.zip = fillIfBlank(next.personal.zip, PROFILE_SEED.personal.zip);
-  next.personal.country = fillIfBlank(next.personal.country, PROFILE_SEED.personal.country);
-  next.personal.dateOfBirth = fillIfBlank(next.personal.dateOfBirth, PROFILE_SEED.personal.dateOfBirth);
-  next.personal.ageRange = fillIfBlank(next.personal.ageRange, PROFILE_SEED.personal.ageRange);
-  next.workAuthorization.authorized = fillIfBlank(next.workAuthorization.authorized, PROFILE_SEED.workAuthorization.authorized);
-  next.workAuthorization.requiresSponsorship = fillIfBlank(
-    next.workAuthorization.requiresSponsorship,
-    PROFILE_SEED.workAuthorization.requiresSponsorship,
-  );
-  next.workAuthorization.howDidYouHear = fillIfBlank(
-    next.workAuthorization.howDidYouHear,
-    PROFILE_SEED.workAuthorization.howDidYouHear,
-  );
-  next.eeo.enabled = PROFILE_SEED.eeo.enabled;
-  if (shouldReplaceEeoValue(next.eeo.raceEthnicity)) next.eeo.raceEthnicity = PROFILE_SEED.eeo.raceEthnicity;
-  if (shouldReplaceEeoValue(next.eeo.veteranStatus)) next.eeo.veteranStatus = PROFILE_SEED.eeo.veteranStatus;
-  if (shouldReplaceEeoValue(next.eeo.disabilityStatus)) next.eeo.disabilityStatus = PROFILE_SEED.eeo.disabilityStatus;
-  next.eeo.gender = fillIfBlank(next.eeo.gender, PROFILE_SEED.eeo.gender);
-  next.eeo.pronouns = fillIfBlank(next.eeo.pronouns, PROFILE_SEED.eeo.pronouns);
-
-  if (next.education.length === 0) next.education = [...PROFILE_SEED.education];
-  if (next.workHistory.length === 0) next.workHistory = [...PROFILE_SEED.workHistory];
-  if (next.skills.length === 0) next.skills = [...PROFILE_SEED.skills];
-
-  return next;
+export async function saveSettings(settings: ScoutSettings): Promise<void> {
+  await chrome.storage.local.set({ [SETTINGS_KEY]: { ...DEFAULT_SCOUT_SETTINGS, ...settings } });
 }
 
 export function emptyQueue(): QueueState {
@@ -238,12 +117,7 @@ export function emptyQueue(): QueueState {
 
 export async function getProfile(): Promise<UserProfile> {
   const data = await chrome.storage.local.get(PROFILE_KEY);
-  const base = migrateProfile(data[PROFILE_KEY]);
-  const seeded = applySeedIfMissing(base);
-  if (JSON.stringify(seeded) !== JSON.stringify(base)) {
-    await saveProfile(seeded);
-  }
-  return seeded;
+  return migrateProfile(data[PROFILE_KEY]);
 }
 
 export async function saveProfile(profile: UserProfile): Promise<void> {
@@ -300,14 +174,13 @@ export async function getTelemetry(): Promise<TelemetryEntry[]> {
 export async function getQueue(): Promise<QueueState> {
   const data = await chrome.storage.local.get(QUEUE_KEY);
   const queue = (data[QUEUE_KEY] as QueueState) ?? emptyQueue();
-  const deduped = dedupeQueueItems(queue.items);
-  const items = pruneExcludedQueueItems(deduped);
+  const items = dedupeQueueItems(queue.items);
   if (items.length !== queue.items.length) {
     const cleaned = { ...queue, items };
     await saveQueue(cleaned);
     return cleaned;
   }
-  return queue;
+  return { ...queue, items };
 }
 
 export async function saveQueue(queue: QueueState): Promise<void> {

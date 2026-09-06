@@ -41,7 +41,7 @@ export const TOP_FEED_SOURCES: FeedSourceConfig[] = [
   },
   {
     id: "simplify",
-    name: "SimplifyJobs Summer2026",
+    name: "Public internship listings (Summer 2026)",
     feedUrl:
       "https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings.json",
     format: "simplify-json",
@@ -188,7 +188,7 @@ async function fetchFeedSource(source: FeedSourceConfig): Promise<RawQueueCandid
     }
 
     const res = await fetchWithTimeout(source.feedUrl, {
-      headers: { Accept: "text/html,text/markdown,*/*", "User-Agent": "SimplifyClone/1.0" },
+      headers: { Accept: "text/html,text/markdown,*/*", "User-Agent": "Scout/1.0" },
     });
     if (!res.ok) return [];
 

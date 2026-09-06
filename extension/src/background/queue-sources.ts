@@ -6,6 +6,7 @@ import { isInternTitle, isPhdOpening } from "./intern-title";
 import { inferCompanyFromUrl, resolveTargetCompany } from "./target-companies";
 import { isJobPostingLive } from "./job-liveness";
 import { fetchAllFeedCandidates, TOP_FEED_SOURCES } from "./source-registry";
+import { getSettings, type ScoutSettings } from "../lib/storage";
 
 const RADAR_API = "http://127.0.0.1:8400/api/jobs?status=matched";
 
@@ -37,7 +38,10 @@ function withResolvedCompany(candidate: RawQueueCandidate): RawQueueCandidate {
   };
 }
 
-function prefilterCandidates(raw: RawQueueCandidate[]): { kept: RawQueueCandidate[]; scanned: number } {
+function prefilterCandidates(
+  raw: RawQueueCandidate[],
+  settings: ScoutSettings,
+): { kept: RawQueueCandidate[]; scanned: number } {
   let scanned = 0;
   const kept: RawQueueCandidate[] = [];
 
@@ -45,17 +49,25 @@ function prefilterCandidates(raw: RawQueueCandidate[]): { kept: RawQueueCandidat
     scanned++;
     if (isPhdOpening(c.role)) continue;
     if (!isInternTitle(c.role)) continue;
-    if (!isUsLocation(c.locations)) continue;
-    if (shouldExcludeFromQueue(c)) continue;
-    if (!isHealthcareCandidate({ company: c.company, role: c.role, url: c.url, source: c.source })) continue;
+    if (settings.usOnlyFilterEnabled && !isUsLocation(c.locations)) continue;
+    if (settings.fintechExcludeEnabled && shouldExcludeFromQueue(c)) continue;
+    if (
+      settings.healthcareFilterEnabled
+      && !isHealthcareCandidate({ company: c.company, role: c.role, url: c.url, source: c.source })
+    ) {
+      continue;
+    }
     kept.push(withResolvedCompany(c));
   }
 
   return { kept, scanned };
 }
 
-function filterTargetCandidates(candidates: RawQueueCandidate[]): SourceFetchResult {
-  const { kept, scanned } = prefilterCandidates(candidates);
+function filterTargetCandidates(
+  candidates: RawQueueCandidate[],
+  settings: ScoutSettings,
+): SourceFetchResult {
+  const { kept, scanned } = prefilterCandidates(candidates, settings);
   return { candidates: kept, stats: { scanned, kept: kept.length } };
 }
 
@@ -131,7 +143,7 @@ async function verifySourceResult(result: SourceFetchResult): Promise<SourceFetc
   };
 }
 
-export async function fetchRadarCandidates(): Promise<SourceFetchResult> {
+export async function fetchRadarCandidates(settings: ScoutSettings): Promise<SourceFetchResult> {
   try {
     const res = await fetch(RADAR_API);
     if (!res.ok) return { candidates: [], stats: { scanned: 0, kept: 0 } };
@@ -145,15 +157,15 @@ export async function fetchRadarCandidates(): Promise<SourceFetchResult> {
         url: normalizeUrl(j.url!),
         locations: j.location ? [j.location] : undefined,
       }));
-    return filterTargetCandidates(raw);
+    return filterTargetCandidates(raw, settings);
   } catch {
     return { candidates: [], stats: { scanned: 0, kept: 0 } };
   }
 }
 
-export async function fetchFeedCandidates(): Promise<
-  SourceFetchResult & { feedBreakdown: Record<string, SourceFetchStats> }
-> {
+export async function fetchFeedCandidates(
+  settings: ScoutSettings,
+): Promise<SourceFetchResult & { feedBreakdown: Record<string, SourceFetchStats> }> {
   const { bySource } = await fetchAllFeedCandidates();
   const feedBreakdown: Record<string, SourceFetchStats> = {};
   const keptAll: RawQueueCandidate[] = [];
@@ -161,7 +173,7 @@ export async function fetchFeedCandidates(): Promise<
 
   for (const source of TOP_FEED_SOURCES) {
     const raw = bySource[source.id] ?? [];
-    const { kept, scanned } = prefilterCandidates(raw);
+    const { kept, scanned } = prefilterCandidates(raw, settings);
     feedBreakdown[source.id] = { scanned, kept: kept.length };
     for (const candidate of kept) {
       const key = normalizeUrl(candidate.url);
@@ -213,9 +225,10 @@ export interface BuildCandidatesResult {
 }
 
 export async function buildAllCandidates(manualUrls: string[]): Promise<BuildCandidatesResult> {
+  const settings = await getSettings();
   const [radarFetched, feedsFetched, directAtsFetched] = await Promise.all([
-    fetchRadarCandidates(),
-    fetchFeedCandidates(),
+    fetchRadarCandidates(settings),
+    fetchFeedCandidates(settings),
     fetchDirectAtsCandidates(),
   ]);
   const manualFetched = await fetchManualCandidates(manualUrls);
@@ -224,7 +237,7 @@ export async function buildAllCandidates(manualUrls: string[]): Promise<BuildCan
     verifySourceResult(radarFetched),
     verifySourceResult(feedsFetched),
     (async () => {
-      const filtered = prefilterCandidates(directAtsFetched.candidates);
+      const filtered = prefilterCandidates(directAtsFetched.candidates, settings);
       return verifySourceResult({
         candidates: filtered.kept,
         stats: { scanned: directAtsFetched.stats.scanned, kept: filtered.kept.length },

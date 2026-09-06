@@ -5,6 +5,8 @@ export type MessageType =
   | "PING"
   | "GET_PROFILE"
   | "SAVE_PROFILE"
+  | "GET_SETTINGS"
+  | "SAVE_SETTINGS"
   | "DETECT_FIELDS"
   | "BUILD_FILL_PLAN"
   | "EXECUTE_FILL"
@@ -23,6 +25,14 @@ export type MessageType =
   | "PARSE_RESUME"
   | "CHECK_BACKEND";
 
+/** Queue / filter preferences stored in chrome.storage.local. Public defaults are all off. */
+export interface ScoutSettings {
+  healthcareFilterEnabled: boolean;
+  fintechExcludeEnabled: boolean;
+  targetCompanyBiasEnabled: boolean;
+  usOnlyFilterEnabled: boolean;
+}
+
 export interface ExtensionMessage<T = unknown> {
   type: MessageType;
   payload?: T;
@@ -40,6 +50,14 @@ export interface GetProfileResponse {
 
 export interface SaveProfileRequest {
   profile: UserProfile;
+}
+
+export interface GetSettingsResponse {
+  settings: ScoutSettings;
+}
+
+export interface SaveSettingsRequest {
+  settings: ScoutSettings;
 }
 
 export interface DetectFieldsRequest {
@@ -174,6 +192,8 @@ export type MessagePayloadMap = {
   PING: undefined;
   GET_PROFILE: undefined;
   SAVE_PROFILE: SaveProfileRequest;
+  GET_SETTINGS: undefined;
+  SAVE_SETTINGS: SaveSettingsRequest;
   DETECT_FIELDS: DetectFieldsRequest;
   BUILD_FILL_PLAN: BuildFillPlanRequest;
   EXECUTE_FILL: ExecuteFillRequest;
@@ -197,6 +217,8 @@ export type MessageResponseMap = {
   PING: PingResponse;
   GET_PROFILE: GetProfileResponse;
   SAVE_PROFILE: { ok: boolean };
+  GET_SETTINGS: GetSettingsResponse;
+  SAVE_SETTINGS: { ok: boolean };
   DETECT_FIELDS: DetectFieldsResponse;
   BUILD_FILL_PLAN: BuildFillPlanResponse;
   EXECUTE_FILL: ExecuteFillResponse;

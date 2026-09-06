@@ -89,10 +89,11 @@ export function PopupApp() {
       const out = await sendMessage("BUILD_QUEUE");
       setQueue(out.queue);
       await refreshQueue();
+      const kept = out.queue.items.filter((i) => !i.submitted && !i.notApplied).length;
       setStatus(
-        out.added > 0
-          ? `Queue built: ${out.added} internships. Results page opened.`
-          : `No new internships found (scanned ${out.filterStats?.totalScanned ?? 0}).`,
+        kept > 0
+          ? `Queue built: ${kept} internships (${out.added} new). Results page opened.`
+          : `No internships in the active queue (scanned ${out.filterStats?.totalScanned ?? 0}, kept ${out.filterStats?.totalKept ?? 0}).`,
       );
     } catch (e) {
       setError(String(e));

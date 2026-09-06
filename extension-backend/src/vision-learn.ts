@@ -22,7 +22,7 @@ import fs from "fs";
 
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY || "";
 const DAILY_LIMIT = 50;
-const RATE_FILE = "/tmp/simplify-learn-rate.json";
+const RATE_FILE = "/tmp/scout-learn-rate.json";
 
 interface RateData {
   date: string;
@@ -120,7 +120,7 @@ Focus on:
     headers: {
       Authorization: `Bearer ${OPENROUTER_API_KEY}`,
       "Content-Type": "application/json",
-      "HTTP-Referer": "https://simplify-clone.local",
+      "HTTP-Referer": "https://scout.local",
       "X-Title": "Scout",
     },
     body: JSON.stringify({
@@ -209,7 +209,7 @@ Return JSON:
     headers: {
       Authorization: `Bearer ${OPENROUTER_API_KEY}`,
       "Content-Type": "application/json",
-      "HTTP-Referer": "https://simplify-clone.local",
+      "HTTP-Referer": "https://scout.local",
       "X-Title": "Scout",
     },
     body: JSON.stringify({

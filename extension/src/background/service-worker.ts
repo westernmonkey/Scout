@@ -8,10 +8,12 @@ import {
   getProfile,
   getQueue,
   getQueueCounts,
+  getSettings,
   getTelemetry,
   importProfileJson,
   logTelemetry,
   saveProfile,
+  saveSettings,
   syncQueueFromFill,
   updateQueueItem,
 } from "../lib/storage";
@@ -48,6 +50,17 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
         case "SAVE_PROFILE": {
           const payload = message.payload as { profile: Awaited<ReturnType<typeof getProfile>> };
           await saveProfile(payload.profile);
+          sendResponse({ ok: true });
+          return;
+        }
+
+        case "GET_SETTINGS":
+          sendResponse({ settings: await getSettings() });
+          return;
+
+        case "SAVE_SETTINGS": {
+          const payload = message.payload as { settings: Awaited<ReturnType<typeof getSettings>> };
+          await saveSettings(payload.settings);
           sendResponse({ ok: true });
           return;
         }

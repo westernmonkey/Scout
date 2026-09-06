@@ -28,7 +28,7 @@ interface UndoState {
 function sourceLabel(source: QueueItem["source"]): string {
   const map: Record<QueueItem["source"], string> = {
     radar: "Radar",
-    simplify: "Simplify",
+    simplify: "Internship Feed",
     speedyapply: "SpeedyApply",
     "speedyapply-ai": "SpeedyApply AI",
     "jobright-feed": "Job Feed",
@@ -53,6 +53,7 @@ function statusLabel(item: QueueItem): { text: string; tone: "default" | "green"
 export function QueueResultsApp() {
   const [queue, setQueue] = useState<QueueState | null>(null);
   const [history, setHistory] = useState<ApplicationLogEntry[]>([]);
+  const [fintechExcludeEnabled, setFintechExcludeEnabled] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [exitingIds, setExitingIds] = useState<Set<string>>(new Set());
   const [tab, setTab] = useState<Tab>("active");
@@ -60,17 +61,35 @@ export function QueueResultsApp() {
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   async function refresh() {
-    const [q, h] = await Promise.all([
-      sendMessage("GET_QUEUE"),
-      sendMessage("GET_APPLICATION_LOG"),
-    ]);
+    const q = await sendMessage("GET_QUEUE");
     setQueue(q.queue);
-    setHistory(h.entries.slice(0, 30));
+    const extras = await Promise.allSettled([
+      sendMessage("GET_APPLICATION_LOG"),
+      sendMessage("GET_SETTINGS"),
+    ]);
+    const historyResult = extras[0];
+    const settingsResult = extras[1];
+    if (historyResult.status === "fulfilled") {
+      setHistory(historyResult.value.entries.slice(0, 30));
+    }
+    if (settingsResult.status === "fulfilled") {
+      setFintechExcludeEnabled(settingsResult.value.settings.fintechExcludeEnabled);
+    }
   }
 
   useEffect(() => {
     refresh().catch(() => {});
+    const onChanged = (
+      changes: { [key: string]: chrome.storage.StorageChange },
+      area: string,
+    ) => {
+      if (area === "local" && (changes.internshipQueue || changes.scoutSettings)) {
+        refresh().catch(() => {});
+      }
+    };
+    chrome.storage.onChanged.addListener(onChanged);
     return () => {
+      chrome.storage.onChanged.removeListener(onChanged);
       if (undoTimer.current) clearTimeout(undoTimer.current);
     };
   }, []);
@@ -159,7 +178,10 @@ export function QueueResultsApp() {
 
   const allItems = queue?.items ?? [];
   const activeItems = allItems.filter(
-    (i) => !i.submitted && !i.notApplied && !shouldExcludeFromQueue(i),
+    (i) =>
+      !i.submitted
+      && !i.notApplied
+      && !(fintechExcludeEnabled && shouldExcludeFromQueue(i)),
   );
   const archiveItems = allItems.filter((i) => i.submitted || i.notApplied);
   const pending = activeItems.filter((i) => i.status === "pending").length;
