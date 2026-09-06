@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Scout Privacy Policy</title>
+    <link rel="icon" href="assets/icon-128.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="/">
+        <img src="assets/icon-128.png" width="36" height="36" alt="" />
+        Scout
+      </a>
+      <nav>
+        <a href="/">Home</a>
+        <a href="https://github.com/westernmonkey/Simplify-Clone/issues">Support</a>
+      </nav>
+    </header>
+
+    <article class="privacy-body">
+      <h1>Privacy policy</h1>
+      <p>Last updated: September 6, 2026</p>
+      <p>
+        Scout is a local-first browser extension. Your application profile stays on
+        your device. Contact:
+        <a href="mailto:hello@scout-extension.netlify.app">hello@scout-extension.netlify.app</a>
+        or
+        <a href="https://github.com/westernmonkey/Simplify-Clone/issues">GitHub Issues</a>.
+      </p>
+
+      <h2>What Scout stores</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Data</th>
+            <th>Where</th>
+            <th>Leaves your machine?</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Profile (name, email, education, work auth, EEO answers you enter)</td>
+            <td><code>chrome.storage.local</code></td>
+            <td>No, unless you export JSON or enable optional OpenRouter</td>
+          </tr>
+          <tr>
+            <td>Resume file bytes</td>
+            <td><code>chrome.storage.local</code></td>
+            <td>No (PDF text is extracted in the Options page)</td>
+          </tr>
+          <tr>
+            <td>Internship queue + apply history</td>
+            <td><code>chrome.storage.local</code></td>
+            <td>No</td>
+          </tr>
+          <tr>
+            <td>Queue preferences</td>
+            <td><code>chrome.storage.local</code></td>
+            <td>No</td>
+          </tr>
+          <tr>
+            <td>OpenRouter API key (optional)</td>
+            <td><code>chrome.storage.local</code></td>
+            <td>Used only to call OpenRouter from your browser</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        There is <strong>no Scout account</strong>, no cloud profile sync, and no Scout
+        backend.
+      </p>
+
+      <h2>What Scout does on application pages</h2>
+      <ul>
+        <li>Detects form fields on known ATS hosts and fills matched values from your local profile.</li>
+        <li><strong>Never clicks Submit.</strong> You review and submit yourself.</li>
+        <li>
+          When you Build Queue, your browser fetches public internship feeds (GitHub
+          raw files) and may check posting liveness via public ATS APIs. Your profile
+          is not uploaded. A US school list is fetched once for the Education picker
+          and cached locally.
+        </li>
+      </ul>
+
+      <h2>Host permissions</h2>
+      <p>
+        Content scripts run on known ATS host patterns (Greenhouse, Lever, Ashby,
+        Workday, SmartRecruiters, iCIMS, Taleo, BambooHR, Workable, Jobvite,
+        Recruitee, Paylocity, Paycor). For career pages on other domains, use
+        <strong>activeTab</strong> + Scan after opening the page.
+      </p>
+      <p>Queue building uses:</p>
+      <ul>
+        <li><code>https://raw.githubusercontent.com/*</code> (public internship lists and school list)</li>
+        <li>Public ATS APIs listed in the project docs</li>
+        <li><code>https://openrouter.ai/*</code> only if you set an API key</li>
+      </ul>
+
+      <h2>Optional OpenRouter</h2>
+      <ul>
+        <li>Essay suggestions are sent to OpenRouter under <strong>your</strong> key from your browser.</li>
+        <li>Scout does not provide a shared key.</li>
+        <li>Leave the key blank and autofill still works; only AI essay suggestions need it.</li>
+      </ul>
+
+      <h2>What Scout is not</h2>
+      <ul>
+        <li>Not affiliated with Greenhouse, Workday, Lever, Paycor, or Simplify.</li>
+        <li>Not an auto-apply / mass-submit bot.</li>
+        <li>Not a hosted SaaS profile vault.</li>
+      </ul>
+    </article>
+  </body>
+</html>

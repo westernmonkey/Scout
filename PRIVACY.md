@@ -2,6 +2,9 @@
 
 Scout is a local-first browser extension. Your application profile stays on your device.
 
+**Hosted copy:** https://scout-extension.netlify.app/privacy.html  
+**Support:** https://github.com/westernmonkey/Simplify-Clone/issues
+
 ## What Scout stores
 
 | Data | Where | Leaves your machine? |

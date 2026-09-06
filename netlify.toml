@@ -1,0 +1,9 @@
+# Netlify publish settings — Scout marketing site
+[build]
+  publish = "website"
+  command = "echo 'static site'"
+
+[[redirects]]
+  from = "/privacy"
+  to = "/privacy.html"
+  status = 200

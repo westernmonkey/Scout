@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Scout — internship queue & autofill</title>
+    <meta
+      name="description"
+      content="Find internships from public feeds, build a local queue, and autofill applications. You click Submit."
+    />
+    <link rel="icon" href="assets/icon-128.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="/">
+        <img src="assets/icon-128.png" width="36" height="36" alt="" />
+        Scout
+      </a>
+      <nav>
+        <a href="#how">How it works</a>
+        <a href="#sources">Sources</a>
+        <a href="privacy.html">Privacy</a>
+        <a
+          class="btn"
+          href="https://github.com/westernmonkey/Simplify-Clone/releases"
+          >Get the zip</a
+        >
+      </nav>
+    </header>
+
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">Chrome extension · local-first</p>
+        <h1>Find internships. Build your queue. Autofill. You click Submit.</h1>
+        <p class="lede">
+          Scout pulls public internship feeds in your browser, keeps your profile on
+          your device, and fills known application forms. No Scout account. No
+          auto-submit.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://github.com/westernmonkey/Simplify-Clone/releases"
+            >Download release</a
+          >
+          <a class="btn btn-ghost" href="privacy.html">Privacy policy</a>
+        </div>
+      </div>
+      <div class="hero-visual">
+        <img
+          src="assets/mascot.svg"
+          alt=""
+          class="mascot"
+          width="120"
+          height="120"
+        />
+        <img
+          class="shot"
+          src="assets/01-queue.png"
+          alt="Scout queue results"
+          width="640"
+          height="400"
+        />
+      </div>
+    </section>
+
+    <section id="how" class="section">
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li>
+          <strong>Upload your resume</strong>
+          <span>Confirm education with pickers — school, degree, major, GPA, dates.</span>
+        </li>
+        <li>
+          <strong>Build Queue</strong>
+          <span>Fetch SimplifyJobs + Jobright (+ Zapply) listings from your browser.</span>
+        </li>
+        <li>
+          <strong>Open → Fill → You submit</strong>
+          <span>Scout maps your profile onto the form. You always click Submit.</span>
+        </li>
+      </ol>
+    </section>
+
+    <section class="section shots">
+      <h2>Product</h2>
+      <div class="shot-grid">
+        <figure>
+          <img src="assets/01-queue.png" alt="Queue" />
+          <figcaption>Queue</figcaption>
+        </figure>
+        <figure>
+          <img src="assets/02-education.png" alt="Education profile" />
+          <figcaption>Education pickers</figcaption>
+        </figure>
+        <figure>
+          <img src="assets/03-popup.png" alt="Popup" />
+          <figcaption>Popup</figcaption>
+        </figure>
+        <figure>
+          <img src="assets/04-fill.png" alt="Autofill" />
+          <figcaption>Autofill</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="sources" class="section">
+      <h2>Where openings come from</h2>
+      <ul class="sources">
+        <li>SimplifyJobs Summer Internships (2026 &amp; 2027)</li>
+        <li>Jobright SWE, Data Analysis, and PM internship lists</li>
+        <li>Zapply Internships</li>
+        <li>Any apply URL you paste yourself</li>
+      </ul>
+      <p class="note">
+        Scout is not a search engine. It organizes public aggregator lists and helps
+        you apply faster — with you in control of Submit.
+      </p>
+    </section>
+
+    <section class="section local">
+      <h2>Local-first</h2>
+      <p>
+        Profile, resume, and queue live in <code>chrome.storage</code> on your
+        machine. There is no Scout server and no account sync. Export JSON when you
+        change computers.
+      </p>
+    </section>
+
+    <footer class="foot">
+      <div>
+        <strong>Scout</strong>
+        <span>MIT · not affiliated with Greenhouse, Workday, Lever, or Simplify</span>
+      </div>
+      <div class="foot-links">
+        <a href="https://github.com/westernmonkey/Simplify-Clone">GitHub</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="https://github.com/westernmonkey/Simplify-Clone/issues">Support</a>
+      </div>
+    </footer>
+  </body>
+</html>

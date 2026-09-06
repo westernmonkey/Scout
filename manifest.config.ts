@@ -6,6 +6,7 @@ export default defineManifest({
   name: "Scout",
   version: VERSION,
   description: "Find internships, build your queue, and autofill applications. You click Submit.",
+  homepage_url: "https://scout-extension.netlify.app",
   icons: {
     16: "src/assets/icons/icon-16.png",
     32: "src/assets/icons/icon-32.png",

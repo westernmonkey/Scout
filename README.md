@@ -73,7 +73,9 @@ Add your own OpenRouter API key under Profile → Skills & optional AI. Essay su
 npm run zip
 ```
 
-Produces `scout-0.2.0.zip` for GitHub Releases or the Chrome Web Store.
+Produces `scout-0.3.0.zip` for GitHub Releases or the Chrome Web Store.
+
+Store listing kit (screenshots, copy, Netlify site): see [store/CHECKLIST.md](store/CHECKLIST.md). Landing page lives in `website/` — deploy with Netlify (`netlify.toml`).
 
 ## License
 
